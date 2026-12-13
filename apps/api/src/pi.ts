@@ -1,15 +1,48 @@
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { createRegistry, defineSignal, type LiveState, defineExtension, defineTool, Harness, AssistantEntry } from "@earendil-works/pi-durable";
+import {
+  createRegistry, defineSignal, defineExtension, defineTool, Harness, AssistantEntry,
+  ROOT_CONVERSATION_ID, type LiveState, type EntryId, type Cursor,
+} from "@earendil-works/pi-durable";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { arr, bool, obj, opt, str } from "@earendil-works/pi-schema";
 import type { RawAccess } from "rivetkit/db";
 import type { Bot, Run, UserQuestion, QuestionAnswer } from "@bindu/contracts";
 import { chatImages } from "@bindu/providers";
 import { actorSqlite } from "./pi-sqlite.js";
-import { flash, sarvamModels } from "./sarvam.js";
+import { flash, sarvamModels, receiptFor, type Meter } from "./sarvam.js";
 import { webSearchExtension } from "./web-search.js";
 
+function botStorage(db: RawAccess, botId: string) {
+  return SqliteStorage.open(actorSqlite(db), {prefix:"b_"+botId.replaceAll("-","")+"_"});
+}
+
+/** Read committed responses without opening a harness, resuming tasks or calling a model. */
+export async function recoverUsage(db: RawAccess, botId: string, base: number, end?: number) {
+  const storage = await botStorage(db, botId);
+  const receipts = [];
+  try {
+    let cursor: Cursor | undefined;
+    do {
+      const page = await storage.scanEntries({
+        conversationId: ROOT_CONVERSATION_ID, minEntryId: (base + 1) as EntryId,
+        maxEntryId: end as EntryId | undefined, order: "ascending",
+      }, 32, cursor, context);
+      for (const entry of page.items) {
+        if (!AssistantEntry.is(entry)) continue;
+        const message = entry.model?.[0];
+        if (message?.role !== "assistant") continue;
+        const receipt = receiptFor(message, {id:botId + "/" + entry.id, at:message.timestamp});
+        if (receipt) receipts.push({...receipt, botId});
+        else if (!["aborted", "error"].includes(message.stopReason)) console.error("UsageReportMissing", botId, entry.id);
+      }
+      cursor = page.next;
+    } while (cursor);
+    return receipts;
+  } finally { await storage.close(context); }
+}
+
 type PiHooks = {
+  meter: Meter;
   ownerId: string;
   db: RawAccess;
   bot: Bot;
@@ -111,8 +144,8 @@ export type PiOutcome = "completed" | "failed" | "interrupted" | "cancelled";
  */
 export async function runPiTurn(hooks:PiHooks):Promise<PiOutcome | UserQuestion> {
   const tavilyKey = process.env.TAVILY_API_KEY?.trim();
-  const storage = await SqliteStorage.open(actorSqlite(hooks.db), {prefix:"b_"+hooks.bot.id.replaceAll("-","")+"_"});
-  const harness = await Harness.open(storage,{models:sarvamModels(),registry:turnTools(hooks,tavilyKey),onReport:report=>{
+  const storage = await botStorage(hooks.db, hooks.bot.id);
+  const harness = await Harness.open(storage,{models:sarvamModels(undefined, hooks.meter),registry:turnTools(hooks,tavilyKey),onReport:report=>{
     console.warn("Pi report",report.kind);
   }},context);
   try {

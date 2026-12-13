@@ -42,3 +42,12 @@ export type RunEvent = { id: number; runId: string; at: string } & (
   | { type: "artifact"; artifact: Artifact }
   | { type: "error"; message: string }
 );
+
+/** Rounded shares of the weekly allowance. Exact metering stays on the server. */
+export type PlanPercent = number | "<0.1";
+export type PlanUsage = { percent: null } | {
+  percent: PlanPercent;
+  nextRecovery: number | null;
+  days: { end: number; percent: PlanPercent }[];
+  bots: { id: string; name: string; percent: PlanPercent }[];
+};

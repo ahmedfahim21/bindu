@@ -3,11 +3,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { createClient } from "rivetkit/client";
+import * as metering from "./usage.js";
+import * as pi from "./pi.js";
 import { registry } from "./actor.js";
 import { createHandler } from "./http.js";
-import type { Bot, Run, RunEvent, Schedule } from "@bindu/contracts";
+import type { Bot, Run, RunEvent, Schedule, PlanUsage } from "@bindu/contracts";
 
 let client: ReturnType<typeof createClient<typeof registry>>;
 let handler: ReturnType<typeof createHandler>;
@@ -216,6 +218,58 @@ test.runIf(process.env.BINDU_SMOKE_SARVAM === "1")("Flash reads an image after r
   } finally {process.env.BINDU_MODEL_PROVIDER="fixture";}
 },120_000);
 
+test("usage requires authentication and starts empty on fixture accounts", async () => {
+  expect((await request("usage", "GET", undefined, "invalid")).status).toBe(401);
+  expect(await parsed(await request("usage", "GET", undefined, "fixture-bob"))).toMatchObject({percent:0, bots:[], nextRecovery:null});
+});
+
+test.runIf(process.env.BINDU_USAGE_SMOKE === "1")("live usage is isolated and blocks another bot at the limit", async () => {
+  process.env.BINDU_MODEL_PROVIDER = "sarvam";
+  const priorLimit = process.env.BINDU_WEEKLY_TOKEN_LIMIT;
+  process.env.BINDU_WEEKLY_TOKEN_LIMIT = "1";
+  const bob = (path: string, method = "GET", body?: unknown) => request(path, method, body, "fixture-bob");
+  async function turn(name: string) {
+    const bot = await parsed<Bot>(await bob("bots", "POST", {name}));
+    const path = `bots/${bot.id}/runs`;
+    const run = await parsed<Run>(await bob(path, "POST", {prompt:"Say hello in one word."}));
+    return events(await bob(`${path}/${run.id}/events`));
+  }
+  // Fail observation and the first repair read. The answer must still arrive once.
+  const createMeter = metering.usageMeter;
+  const observe = vi.fn((_receipt: {id:string}) => { throw new Error("simulated receipt failure"); });
+  const meterSpy = vi.spyOn(metering, "usageMeter").mockImplementationOnce((...args) => ({
+    ...createMeter(...args), record:observe,
+  }));
+  const repair = vi.spyOn(pi, "recoverUsage").mockRejectedValueOnce(new Error("simulated read failure"));
+  try {
+    const alice = await parsed<PlanUsage>(await request("usage"));
+    const first = await turn("First");
+    expect(first.at(-1)).toMatchObject({status:"completed"});
+    expect(first.some(event => event.type === "text" && event.text.trim())).toBe(true);
+    await expect.poll(async () => (await parsed<PlanUsage>(await bob("usage"))).percent, {timeout:10_000}).toBe(100);
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(repair).toHaveBeenCalledTimes(2);
+    const usage = await parsed<PlanUsage>(await bob("usage"));
+    expect(usage).toMatchObject({percent:100, bots:[{name:"First", percent:100}]});
+    expect(JSON.stringify(usage)).not.toMatch(/"(input|output|limit|tokens)":/);
+    const actor = client.owner.getOrCreate(["fixture-bob"]);
+    const raw = await actor.usage();
+    const [restored] = await repair.mock.results[1].value;
+    expect(restored.id).toBe(observe.mock.calls[0][0].id);
+    expect(raw.input).toBeGreaterThan(0);
+    expect(raw.output).toBeGreaterThan(0);
+    expect(await parsed(await request("usage"))).toMatchObject({percent:alice.percent});
+    expect(await turn("Second")).toContainEqual(expect.objectContaining({type:"error", message:expect.stringContaining("weekly allowance")}));
+    expect(await actor.usage()).toMatchObject({input:raw.input, output:raw.output});
+  } finally {
+    process.env.BINDU_MODEL_PROVIDER = "fixture";
+    meterSpy.mockRestore();
+    repair.mockRestore();
+    if (priorLimit === undefined) delete process.env.BINDU_WEEKLY_TOKEN_LIMIT;
+    else process.env.BINDU_WEEKLY_TOKEN_LIMIT = priorLimit;
+  }
+}, 90_000);
+
 async function waitingQuestion(bot: Bot, prompt: string) {
   const run = await parsed<Run>(await request(`bots/${bot.id}/runs`, "POST", { prompt }));
   const actor = client.owner.getOrCreate(["fixture-alice"]);
@@ -248,14 +302,35 @@ test("only the owner can answer once, and a cancelled question stays closed", as
 
 test.runIf(process.env.BINDU_SMOKE_SARVAM === "1")("live question resumes a parked Pi tool", async () => {
   process.env.BINDU_MODEL_PROVIDER = "sarvam";
+  const createMeter = metering.usageMeter;
+  let reported = 0;
+  const spy = vi.spyOn(metering, "usageMeter").mockImplementation((...args) => {
+    const meter = createMeter(...args);
+    const record = meter.record;
+    meter.record = receipt => {
+      reported += receipt.input + receipt.output;
+      record(receipt);
+    };
+    return meter;
+  });
   try {
     const bot = await parsed<Bot>(await request("bots","POST",{name:"Question smoke"}));
+    const actor = client.owner.getOrCreate(["fixture-alice"]);
+    const charged = async () => (await actor.usage()).bots.find(row => row.id === bot.id)?.tokens;
     const { path, url, question } = await waitingQuestion(bot,
       "Use ask_user_question to ask if I want a summary with Yes and No choices. After I answer, repeat my answer exactly.");
     expect(question.options).toEqual(["Yes", "No"]);
+    const beforeAnswer = reported;
+    expect(beforeAnswer).toBeGreaterThan(0);
+    expect(await charged()).toBe(beforeAnswer);
     expect((await request(url, "POST", {choices:[], custom:"violet42"})).ok).toBe(true);
     const all = await events(await request(path + "/events"));
     expect(all.at(-1)).toMatchObject({type:"status", status:"completed"});
     expect(all.filter(e => e.type === "text").map(e => e.text).join("")).toContain("violet42");
-  } finally { process.env.BINDU_MODEL_PROVIDER = "fixture"; }
+    expect(reported).toBeGreaterThan(beforeAnswer);
+    expect(await charged()).toBe(reported);
+  } finally {
+    spy.mockRestore();
+    process.env.BINDU_MODEL_PROVIDER = "fixture";
+  }
 }, 90000);
