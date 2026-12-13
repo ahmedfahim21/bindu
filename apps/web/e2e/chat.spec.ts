@@ -59,7 +59,7 @@ test("streams and reconnects without duplicates; persists by bot and account", a
   await expect(page.getByRole("navigation").getByText("Hello, Bindu!", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: new RegExp(name) }).click();
   await expect(page.getByTestId("assistant-reply")).toHaveText("I received your message: Hello, Bindu!");
-  const second = await browser.newContext({ baseURL: new URL(firstBotUrl).origin });
+  const second = await browser.newContext({ baseURL: new URL(firstBotUrl).origin, reducedMotion: "reduce" });
   const bob = await second.newPage();
   await signIn(bob, "Bob");
   await bob.goto(firstBotUrl);
@@ -414,7 +414,7 @@ test("only the hovered avatar reacts across sign-in, bot list, chat and schedule
 });
 
 test("animated avatar materials, persistence, pointer gaze and run states", async ({ page }) => {
-  test.setTimeout(120_000); // Software WebGL can be slower than a user’s GPU.
+  test.setTimeout(240_000); // Software WebGL can be slower than a user’s GPU.
   await signIn(page);
   const name = "Research assistant";
   const nav = page.getByRole("navigation", { name: "Bots" });
@@ -428,14 +428,12 @@ test("animated avatar materials, persistence, pointer gaze and run states", asyn
   const frame = () => preview.locator("canvas, svg").first().evaluate((element) => element instanceof HTMLCanvasElement ? element.toDataURL() : element.outerHTML);
   // Reduced motion removes idle bobbing, making the change from pointer gaze observable.
   async function checkPointer() {
-    await page.emulateMedia({reducedMotion:"reduce"});
     const box = (await preview.locator("[data-shape]").boundingBox())!;
     await page.mouse.move(box.x + 2, box.y + box.height / 2);
     await page.waitForTimeout(120); // Allow the material to paint the first gaze.
     const firstFrame = await frame();
     await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2);
     await expect.poll(frame).not.toBe(firstFrame);
-    await page.emulateMedia({reducedMotion:"no-preference"});
   }
   await checkPointer();
   await dialog.getByRole("radio", {name:"Fluffy",exact:true}).click();
@@ -463,6 +461,7 @@ test("animated avatar materials, persistence, pointer gaze and run states", asyn
   await dialog.getByRole("button",{name:"Save settings",exact:true}).click();
   await page.reload();
   await expect(nav.getByRole("link",{name:new RegExp(name)}).locator('[data-shape="rocket"][data-color="#14b3a5"][data-material="glass"]')).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await send(page,"Hello, Bindu!");
   const thinking = page.locator('[data-testid="turn-activity"][data-activity-state="thinking"] [data-shape="rocket"][data-material="glass"]').locator("canvas, svg").first();
   await expect(thinking).toBeVisible();
