@@ -8,7 +8,7 @@ import { createApi, botPath, post, patch, message } from "@/lib/api";
 import type { Bot } from "@/lib/contracts";
 import type { Account, ClientAuth } from "@/lib/supabase/gate";
 import { signOut } from "@/app/auth/actions";
-import { BinduMark, BotPortrait } from "./bindu-art";
+import { EmptyInboxArt, Landscape } from "./bindu-art";
 import { AvatarPicker, BotAvatar, suggestedAvatar } from "./bot-avatar";
 import { defaultAvatar, type BotAvatar as ChosenAvatar } from "@bindu/contracts/avatar";
 import { ContextMenu } from "radix-ui";
@@ -169,9 +169,8 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
 
   return <div {...swipe} className="bot-shell flex h-dvh overflow-hidden max-md:touch-pan-y max-md:touch-pinch-zoom">
     <nav aria-label="Bots" className={cn("max-md:fixed max-md:inset-0 max-md:z-30 max-md:motion-safe:animate-[show-bots_180ms_ease-out] flex w-full shrink-0 flex-col bg-sidebar text-sidebar-foreground md:w-64 lg:w-72 xl:w-[19rem]", !sidebar && "max-md:hidden")}>
-      <div className="flex shrink-0 items-center justify-between gap-2 p-3 md:py-4 md:pl-5">
+      <div className="flex shrink-0 items-center justify-between gap-2 p-3 md:justify-end md:py-4">
         {profile(true)}
-        <Link {...shellLink("/")} className="bindu-wordmark flex items-center gap-1.5 max-md:mr-auto"><BinduMark />Bindu</Link>
         <div className="flex gap-2">
           <ThemeToggle className="size-11 md:hidden" />
           <Button ref={searchButton} aria-label="Search bots" aria-expanded={searchOpen} variant="outline" size="icon-lg" className="hidden size-10 rounded-full md:inline-flex"
@@ -213,11 +212,11 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
         {error && <p role="alert" className="p-3 text-sm text-destructive md:hidden">{error}</p>}
         {bots && bots.length > 0 && !filtered?.length && <p role="status" className="p-3 text-sm text-muted-foreground">No matching bots</p>}
         {bots?.length === 0 && <div className="mx-auto my-auto px-6 text-center md:hidden">
-          <BotPortrait><BinduMark size={88} /></BotPortrait>
+          <EmptyInboxArt />
           <h2 className="greeting">Create your first bot</h2>
           <p className="mt-3 text-sm text-muted-foreground">Tap + to choose a name and avatar.</p>
         </div>}
-        <div aria-hidden className="landscape mx-auto mt-auto w-full max-w-80 shrink-0" />
+        <Landscape className="mx-auto mt-auto w-full max-w-80 shrink-0" />
       </div>
       <div className="flex items-center gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:mx-3 md:px-0">
         <div className="flex min-w-0 flex-1 md:hidden">{search}</div>
@@ -231,7 +230,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
         {active ? <Chat header={header} key={active.id} api={api} bot={active} fixture={clientAuth.mode === "fixture"} showDetails={schedules} onCloseDetails={() => showDetails(false)} onPreview={(preview) => setPreviews((previous) => ({ ...previous, [active.id]: preview }))} /> :
           <main className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto px-6 py-20 text-center">
             {header}
-            <BotPortrait><BinduMark size={104} /></BotPortrait>
+            <EmptyInboxArt />
             {bots === undefined ? <p className="text-sm text-muted-foreground">{error ? "Could not open Bindu." : "Loading your bots…"}</p> : pathname !== "/" ? <><h2 className="font-semibold">Bot not found</h2><Link {...shellLink("/")} className="text-sm underline">Return to your bots</Link></> :
               <div><h2 className="greeting">Create your first bot</h2>
                 <p className="mt-3 max-w-sm text-muted-foreground">Give it a name and a job. It can keep working even when you close this tab.</p>

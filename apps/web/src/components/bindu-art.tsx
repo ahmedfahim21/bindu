@@ -1,9 +1,66 @@
-/** Bindu uses the same live renderer and materials as the bots in the gallery. */
-import type { ReactNode } from "react";
-import { BotAvatar } from "./bot-avatar";
+"use client";
 
-export function BinduMark({ size = 38 }: { size?: number }) {
-  return <BotAvatar className="bindu-mark" size={size} avatar={{ shape: "bindu", color: "#f8a01c", material: "fluffy" }} />;
+/** Small illustrations shared by the sign-in screen and the bot inbox. */
+import { useRef, type ReactNode } from "react";
+
+/** The folded plane is drawn around its center so it can bank along the dashed line. */
+function Plane() {
+  return <g stroke="#241c1a" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
+    <path d="M-53-7L54-32L-2 35L-21 18L-35 34L-33 6Z" fill="#fffdf5" />
+    <path d="M-52-7L54-32L-33 6Z" fill="#f07656" />
+    <path d="M-33 6L54-32L-26 13L-35 34Z" fill="#5685cc" />
+    <path d="M-35 34L-26 13L-21 18M-26 13L-2 35" fill="none" />
+    <path d="M-42-6L-19-10L-34-3L4-15L-27-2" fill="none" stroke="#d33e28" strokeWidth="2" />
+  </g>;
+}
+
+export function EmptyInboxArt() {
+  return <BotPortrait>
+    <svg aria-hidden viewBox="-75 -75 150 150" className="size-24 dark:invert dark:hue-rotate-180">
+      <Plane />
+    </svg>
+  </BotPortrait>;
+}
+
+const flight = "M283 151C351 208 447 158 436 115C427 80 379 95 381 129C383 171 482 204 593 105";
+
+/** Replay the paper plane's loop on hover, tap or keyboard activation. */
+export function Landscape({ className }: { className: string }) {
+  const plane = useRef<SVGGElement>(null);
+  const accents = useRef<SVGPathElement>(null);
+
+  function fly() {
+    const target = plane.current;
+    if (!target || target.getAnimations().length || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timing = { duration: 1450, easing: "ease-out" };
+    target.animate([
+      { offsetDistance: "100%", opacity: 1 },
+      { offsetDistance: "100%", opacity: 0, offset: 0.09 },
+      { offsetDistance: "0%", opacity: 0, offset: 0.1 },
+      { offsetDistance: "7%", opacity: 1, offset: 0.18 },
+      { offsetDistance: "100%", opacity: 1 },
+    ], timing);
+    accents.current?.animate([
+      { opacity: 1 },
+      { opacity: 0, offset: 0.09 },
+      { opacity: 0, offset: 0.95 },
+      { opacity: 1 },
+    ], timing);
+  }
+
+  return <div className={`landscape ${className}`}>
+    <button type="button" className="paper-flight" aria-label="Fly the paper plane"
+      onPointerEnter={(event) => { if (event.pointerType === "mouse") fly(); }}
+      onClick={fly}>
+      <svg viewBox="0 0 960 320" aria-hidden>
+        <path d={flight} fill="none" stroke="#241c1a" strokeWidth="3" strokeDasharray="11 12" strokeLinecap="round" />
+        <g ref={plane} style={{ offsetPath: `path("${flight}")`, offsetDistance: "100%", offsetRotate: "auto 40deg" }}>
+          <Plane />
+        </g>
+        <path ref={accents} d="M663 66l19-17m-15 24 17-5m-15 15 13 5" stroke="#241c1a" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    </button>
+  </div>;
 }
 
 /** Keep the ink accents outside the live character's canvas and pointer target. */

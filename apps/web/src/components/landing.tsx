@@ -6,17 +6,17 @@ import type { AuthMode } from "@/lib/supabase/gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "./theme-toggle";
-import { BinduMark } from "./bindu-art";
+import { Landscape } from "./bindu-art";
 import { BotAvatar } from "./bot-avatar";
 
 export function Landing({ mode, notice, passwordTestEnabled }: { mode: AuthMode; notice?: string; passwordTestEnabled: boolean }) {
   return <main className="flex min-h-svh flex-col items-center justify-center px-4 py-16">
     <div className="absolute top-4 right-4"><ThemeToggle /></div>
     <div className="flex w-full max-w-sm flex-col items-center">
-      <div aria-hidden className="flex items-end justify-center sm:gap-2">
-        <BotAvatar avatar={{ shape: "cat", color: "#8b5cf6", material: "fluffy" }} size={80} />
-        <BinduMark size={128} />
-        <BotAvatar avatar={{ shape: "barbell", color: "#1f7cf2", material: "glass" }} size={80} />
+      <div aria-hidden className="flex items-end justify-center gap-2">
+        <BotAvatar avatar={{ shape: "cat", color: "#8b5cf6" }} size={64} />
+        <span className="bindu-mark size-28 bg-[url('/bindu.svg')] bg-contain bg-no-repeat" />
+        <BotAvatar avatar={{ shape: "barbell", color: "#1f7cf2" }} size={64} />
       </div>
       <h1 className="greeting mt-5">Bindu</h1>
       <p className="mt-3 text-center text-[15px] text-muted-foreground">Your personal assistant. Here, even when you’re away.</p>
@@ -29,7 +29,7 @@ export function Landing({ mode, notice, passwordTestEnabled }: { mode: AuthMode;
         <Button name="user" value="bob" type="submit" className="h-11 rounded-full" variant="outline">Continue as Bob</Button>
       </form>}
     </div>
-    <div aria-hidden className="landscape landing-art pointer-events-none fixed inset-x-0 bottom-0 mx-auto -z-10 w-full max-w-lg" />
+    <Landscape className="landing-art fixed inset-x-0 bottom-0 mx-auto w-full max-w-lg" />
   </main>;
 }
 function PasswordSignIn() {

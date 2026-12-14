@@ -279,30 +279,47 @@ html, body {
 :where(button, [role="menuitemradio"]):not(:disabled) { cursor: pointer; }
 :where(h1, h2, h3) { min-width: 0; overflow-wrap: anywhere; }
 
-.bindu-wordmark, .greeting {
+.greeting {
   font-family: var(--font-greeting);
   font-weight: 525;
   line-height: 1.16;
   letter-spacing: -0.04em;
 }
 
-.bindu-wordmark { font-size: 1.5rem; }
 .greeting { font-size: var(--text-greeting); text-wrap: balance; }
-[data-style="doodle"] :is(.bindu-wordmark, .greeting) { font-weight: 700; }
+[data-style="doodle"] .greeting { font-weight: 700; }
 
 .landscape {
   aspect-ratio: 3;
   background: var(--artwork) center / contain no-repeat;
 }
 .dark[data-style="doodle"] .landscape { filter: invert(1) hue-rotate(180deg); }
+.dark .bindu-mark { filter: drop-shadow(0 0 1px #fff); }
+.paper-flight { display: none; }
+
+/* Replace just the flight path in the 960 × 320 drawing, keeping the hills and flowers intact. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-style="doodle"] .landscape { background: none; }
+  [data-style="doodle"] .paper-flight {
+    position: relative;
+    display: block;
+    width: 100%;
+    border-radius: 8px;
+  }
+  .paper-flight::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--artwork) center / contain no-repeat;
+    clip-path: polygon(0 0, 29% 0, 29% 62%, 72% 62%, 72% 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .paper-flight svg { display: block; position: relative; width: 100%; }
+}
 
 .bot-portrait { margin-block: var(--space-lg); }
 .portrait-brush, .portrait-doodle { display: none; }
 [data-style="brush"] .portrait-brush,
 [data-style="doodle"] .portrait-doodle { display: initial; }
-
-/* Show the small static mark until the live avatar mounts. */
-.bindu-mark:not(:has(canvas, svg)) { background: url("/bindu.svg") center / contain no-repeat; }
 
 [data-style="brush"] [data-material="flat"] { filter: saturate(.77); }
 [data-style="doodle"] [data-material="flat"] {

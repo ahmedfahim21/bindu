@@ -371,13 +371,10 @@ test("only the hovered avatar reacts across sign-in, bot list, chat and schedule
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/");
   const signInAvatars = page.locator("main [data-shape]");
-  await expect(signInAvatars).toHaveCount(3);
-  await expect(signInAvatars.nth(1)).toHaveAttribute("data-shape", "bindu");
-  await expect(signInAvatars.nth(1)).toHaveCSS("width", "128px");
-  await expect(signInAvatars.nth(1)).toHaveAttribute("data-material", "fluffy");
-  await expect(signInAvatars.first()).toHaveCSS("width", "80px");
+  await expect(page.locator(".bindu-mark")).toHaveCSS("background-image", /bindu\.svg/);
+  await expect(signInAvatars).toHaveCount(2);
+  await expect(signInAvatars.first()).toHaveAttribute("data-shape", "cat");
   await expect(signInAvatars.last()).toHaveAttribute("data-shape", "barbell");
-  await expect(signInAvatars.last()).toHaveAttribute("data-material", "glass");
   await expect(signInAvatars.last().locator("canvas")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
@@ -401,7 +398,7 @@ test("only the hovered avatar reacts across sign-in, bot list, chat and schedule
     expect(await others()).toEqual(before);
   }
 
-  await checkMovement(signInAvatars.nth(1), [signInAvatars.first(), signInAvatars.last()]);
+  await checkMovement(signInAvatars.first(), [signInAvatars.last()]);
   await page.setViewportSize({ width: 1100, height: 700 });
   await capture(page, "sign-in-avatars.png");
   await signIn(page);
@@ -827,7 +824,9 @@ test("Doodle ignores old artwork preferences and keeps the appearance control on
   await expect(selected).toHaveAttribute("aria-current", "page");
   await expect(selected).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(page.locator("html")).toHaveAttribute("data-style", "doodle");
-  await expect(page.locator(".bindu-wordmark [data-shape=bindu] canvas")).toBeVisible();
+  await expect(page.locator("nav .bindu-mark")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Bindu", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Fly the paper plane" })).toBeHidden();
   await expect(page.locator("nav .landscape")).toHaveCSS("background-image", /doodle\.webp/);
   const draft = page.getByRole("textbox", { name: "Message" });
   const picker = page.getByRole("button", { name: /^Appearance:/ });
@@ -847,4 +846,25 @@ test("Doodle ignores old artwork preferences and keeps the appearance control on
   await expect(page.locator("html")).toHaveAttribute("data-style", "doodle");
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   await expect(picker).toHaveAccessibleName("Appearance: Dark");
+});
+
+test("the paper plane follows the dotted loop and returns without changing chats", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 920 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await signIn(page, "Bob");
+  await createBot(page, "Air mail");
+  const url = page.url();
+  const flight = page.getByRole("button", { name: "Fly the paper plane" });
+  const plane = flight.locator("svg > g");
+  await flight.scrollIntoViewIfNeeded();
+  const rest = (await plane.boundingBox())!;
+  await flight.hover();
+  await expect.poll(async () => (await plane.boundingBox())!.x).toBeLessThan(rest.x - 15);
+  await expect(plane).toHaveCSS("offset-distance", "100%");
+  await flight.press("Enter");
+  await expect.poll(async () => (await plane.boundingBox())!.x).toBeLessThan(rest.x - 15);
+  await expect(page).toHaveURL(url);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(flight).toBeHidden();
+  await expect(page.locator("nav .landscape")).toHaveCSS("background-image", /doodle\.webp/);
 });
