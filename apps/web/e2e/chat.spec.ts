@@ -16,10 +16,11 @@ async function signIn(page: Page, user = "Alice") {
   await page.getByRole("button", { name: `Continue as ${user}` }).click();
   await expect(page.getByRole("navigation", { name: "Bots" })).toBeVisible();
 }
-async function createBot(page: Page, name: string) {
+async function createBot(page: Page, name: string, color?: string) {
   await expect(page.getByRole("button", { name: /^(New bot|Create a bot)$/i })).toHaveCount(1);
   await page.getByRole("navigation", { name: "Bots" }).getByRole("button", { name: "New bot", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
+  if (color) await page.getByRole("radio", { name: color, exact: true }).click();
   await page.getByRole("button", { name: "Create bot", exact: true }).click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/bots\//);
@@ -27,6 +28,11 @@ async function createBot(page: Page, name: string) {
 async function send(page: Page, prompt: string) {
   await page.getByRole("textbox", { name: "Message" }).fill(prompt);
   await page.getByRole("button", { name: "Send message" }).click();
+}
+
+async function editBot(page: Page, name: string) {
+  await page.getByRole("link", { name: new RegExp(name) }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit bot" }).click();
 }
 
 test("streams and reconnects without duplicates; persists by bot and account", async ({ page, browser, request }) => {
@@ -91,6 +97,21 @@ test("switching bots keeps navigation mounted across clicks and browser history"
   await expect(nav.getByRole("link", { name: /North/ })).toHaveAttribute("aria-current", "page");
   expect(await canvas.evaluate((element) => element.isConnected)).toBe(true);
   expect(requests).toEqual([]);
+
+  // Editing another row must leave this bot's conversation and draft in place.
+  const draft = page.getByRole("textbox", { name: "Message" });
+  await draft.fill("For North");
+  await editBot(page, "South");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("South");
+  await page.getByLabel("Name", { exact: true }).fill("South pole");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  const renamed = nav.getByRole("link", { name: "South pole" });
+  await expect(renamed).toBeVisible();
+  await expect(page).toHaveURL(north);
+  await expect(draft).toHaveValue("For North");
+  await renamed.press("Shift+F10");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("South pole");
+  await page.keyboard.press("Escape");
 });
 
 test("renders Markdown in assistant replies after streaming and reload", async ({ page }) => {
@@ -218,7 +239,7 @@ test("long chat bubbles stay separated and the hidden transcript scrollbar still
   await page.setViewportSize({ width: 1100, height: 650 });
   await page.emulateMedia({ colorScheme: "dark" });
   await signIn(page);
-  await createBot(page, "Transcript assistant");
+  await createBot(page, "Transcript assistant", "Blue");
   const lines = Array.from({ length: 18 }, (_, index) => `Message line ${index + 1}`);
   const prompt = [...lines, "LongUnbrokenText".repeat(15)].join("\n");
   await send(page, prompt);
@@ -273,7 +294,7 @@ test("long chat bubbles stay separated and the hidden transcript scrollbar still
   }
 
   await checkBubbleLayout(0.72, 544);
-  await page.getByRole("button", { name: "Bot settings" }).click();
+  await editBot(page, "Transcript assistant");
   const settings = page.getByRole("dialog");
   await settings.getByRole("radio", { name: "Orange", exact: true }).click();
   await settings.getByRole("button", { name: "Save settings" }).click();
@@ -284,8 +305,19 @@ test("long chat bubbles stay separated and the hidden transcript scrollbar still
   await expect(followUp).toHaveCSS("background-color", orangeTint);
   await expect(reply).toHaveCSS("background-color", replyColor);
   await page.setViewportSize({ width: 1420, height: 760 });
-  await page.getByRole("button", { name: "Schedules for Transcript assistant" }).click();
+  const title = page.getByRole("button", { name: "Schedules for Transcript assistant" });
+  async function checkFloatingTitle() {
+    const box = (await title.boundingBox())!;
+    const log = (await transcript.boundingBox())!;
+    expect(box.x + box.width / 2).toBeCloseTo(log.x + log.width / 2, 0);
+    expect(box.y).toBeGreaterThanOrEqual(log.y);
+    expect(box.y + box.height).toBeLessThan(log.y + 80);
+  }
+  await expect(page.getByRole("button", { name: "Bot settings" })).toHaveCount(0);
+  await checkFloatingTitle();
+  await title.click();
   await expect(page.getByRole("complementary", { name: "Schedules" }).getByText("No schedules")).toBeVisible();
+  await checkFloatingTitle();
   await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight; });
 
   async function checkPaletteContrast() {
@@ -339,12 +371,10 @@ test("only the hovered avatar reacts across sign-in, bot list, chat and schedule
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/");
   const signInAvatars = page.locator("main [data-shape]");
-  await expect(signInAvatars).toHaveCount(3);
-  await expect(signInAvatars.nth(1)).toHaveCSS("width", "128px");
-  await expect(signInAvatars.nth(1)).toHaveAttribute("data-material", "fluffy");
-  await expect(signInAvatars.first()).toHaveCSS("width", "80px");
+  await expect(page.locator(".bindu-mark")).toHaveCSS("background-image", /bindu\.svg/);
+  await expect(signInAvatars).toHaveCount(2);
+  await expect(signInAvatars.first()).toHaveAttribute("data-shape", "cat");
   await expect(signInAvatars.last()).toHaveAttribute("data-shape", "barbell");
-  await expect(signInAvatars.last()).toHaveAttribute("data-material", "glass");
   await expect(signInAvatars.last().locator("canvas")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
@@ -368,13 +398,13 @@ test("only the hovered avatar reacts across sign-in, bot list, chat and schedule
     expect(await others()).toEqual(before);
   }
 
-  await checkMovement(signInAvatars.nth(1), [signInAvatars.first(), signInAvatars.last()]);
+  await checkMovement(signInAvatars.first(), [signInAvatars.last()]);
   await page.setViewportSize({ width: 1100, height: 700 });
   await capture(page, "sign-in-avatars.png");
   await signIn(page);
   await createBot(page, "Neighbor");
   const name = "Pointer assistant";
-  await createBot(page, name);
+  await createBot(page, name, "Blue");
   const listAvatar = page.getByRole("navigation", { name: "Bots" }).getByRole("link", { name: new RegExp(name) }).locator("[data-shape]");
   await expect(listAvatar).toHaveCSS("width", "48px");
   const neighbor = page.getByRole("link", { name: /Neighbor/ }).locator("[data-shape]");
@@ -449,7 +479,7 @@ test("animated avatar materials, persistence, pointer gaze and run states", asyn
   await nav.getByRole("link",{name:new RegExp(name)}).click();
   await expect(page.getByRole("heading",{name,exact:true})).toBeVisible();
   await capture(page,"avatar-picker.png");
-  await page.getByRole("button",{name:"Bot settings"}).click();
+  await editBot(page, name);
   await expect(dialog.getByRole("radio",{name:"Cat",exact:true})).toBeChecked();
   await expect(dialog.getByRole("radio",{name:"Pink",exact:true})).toBeChecked();
   await expect(dialog.getByRole("radio",{name:"Fluffy",exact:true})).toBeChecked();
@@ -533,6 +563,18 @@ test.describe("mobile navigation", () => {
     });
     await swipe(70, 300, 5, 140);
     await expect(nav).toBeHidden();
+    const details = page.getByRole("complementary", { name: "Schedules" });
+    await swipe(310, 300, -190, 0);
+    await expect(details).toBeVisible();
+    expect(await details.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+    await expect(draft).toBeHidden();
+    await swipe(40, 300, 200, 5);
+    await expect(details).toBeHidden();
+    await expect(nav).toBeHidden();
+    await expect(draft).toHaveValue("Unsent draft");
+    await page.getByRole("button", { name: "Schedules for Pocket assistant" }).tap();
+    await details.getByRole("button", { name: "Close schedules" }).tap();
+    await expect(draft).toHaveValue("Unsent draft");
     await swipe(40, 300, 200, 5);
     await expect(nav).toBeVisible();
     await expect(page.locator("body")).toHaveAttribute("data-vibrated", "true");
@@ -540,6 +582,17 @@ test.describe("mobile navigation", () => {
     expect((await nav.boundingBox())?.width).toBe(390);
     await expect(draft).toBeHidden();
     await capture(page, "mobile-bots.png");
+    const pocket = nav.getByRole("link", { name: /Pocket assistant/ });
+    await pocket.scrollIntoViewIfNeeded();
+    const row = (await pocket.boundingBox())!;
+    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: row.x + 80, y: row.y + 20 }] });
+    const edit = page.getByRole("menuitem", { name: "Edit bot" });
+    await expect(edit).toBeVisible();
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await edit.tap();
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Pocket assistant");
+    await page.keyboard.press("Escape");
+    await expect(nav).toBeVisible();
     const search = nav.getByRole("searchbox");
     const profile = nav.getByRole("button", { name: "Profile" });
     const add = nav.getByRole("button", { name: "New bot" });
@@ -761,4 +814,57 @@ test("dictation inserts after stop, cancels locally and never sends", async ({pa
   await start.click();
   await expect(page.getByText("Allow microphone access to dictate.")).toBeVisible();
   await expect(input).toHaveValue("Keep my draft");
+});
+
+test("Doodle ignores old artwork preferences and keeps the appearance control on mobile", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("bindu-style", "brush"));
+  await signIn(page, "Bob");
+  await createBot(page, "Notebook");
+  const selected = page.getByRole("link", { name: /Notebook/ });
+  await expect(selected).toHaveAttribute("aria-current", "page");
+  await expect(selected).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(page.locator("html")).toHaveAttribute("data-style", "doodle");
+  await expect(page.locator("nav .bindu-mark")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Bindu", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Fly the paper plane" })).toBeHidden();
+  await expect(page.locator("nav .landscape")).toHaveCSS("background-image", /doodle\.webp/);
+  const draft = page.getByRole("textbox", { name: "Message" });
+  const picker = page.getByRole("button", { name: /^Appearance:/ });
+  await draft.fill("Keep this draft");
+  for (const width of [1280, 768, 414, 375, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    await expect(draft).toBeInViewport();
+    await expect(picker).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Send message" })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await picker.click();
+  await expect(page.getByRole("menuitemradio")).toHaveText(["Light", "Dark", "System"]);
+  await page.getByRole("menuitemradio", { name: "Dark" }).click();
+  await expect(draft).toHaveValue("Keep this draft");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-style", "doodle");
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await expect(picker).toHaveAccessibleName("Appearance: Dark");
+});
+
+test("the paper plane follows the dotted loop and returns without changing chats", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 920 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await signIn(page, "Bob");
+  await createBot(page, "Air mail");
+  const url = page.url();
+  const flight = page.getByRole("button", { name: "Fly the paper plane" });
+  const plane = flight.locator("svg > g");
+  await flight.scrollIntoViewIfNeeded();
+  const rest = (await plane.boundingBox())!;
+  await flight.hover();
+  await expect.poll(async () => (await plane.boundingBox())!.x).toBeLessThan(rest.x - 15);
+  await expect(plane).toHaveCSS("offset-distance", "100%");
+  await flight.press("Enter");
+  await expect.poll(async () => (await plane.boundingBox())!.x).toBeLessThan(rest.x - 15);
+  await expect(page).toHaveURL(url);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(flight).toBeHidden();
+  await expect(page.locator("nav .landscape")).toHaveCSS("background-image", /doodle\.webp/);
 });

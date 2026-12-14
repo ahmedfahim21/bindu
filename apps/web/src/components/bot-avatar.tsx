@@ -25,6 +25,18 @@ import {
   type BotAvatar,
 } from "@bindu/contracts/avatar";
 
+/** Alternate silhouettes and hues so a new bot stands out before any customization. */
+export function suggestedAvatar(index: number): BotAvatar {
+  const suggestions = [
+    ["marigold", "Blue"], ["summit", "Purple"], ["mango", "Orange"],
+    ["cat", "Pink"], ["book", "Teal"], ["star", "Amber"],
+    ["ghost", "Green"], ["cloud", "Blue"], ["rocket", "Red"],
+  ] as const;
+  const [shape, hue] = suggestions[index % suggestions.length];
+  const color = avatarColors.find((swatch) => swatch.name === hue)!;
+  return { shape, color: color.value, material: "flat" };
+}
+
 const materials = { flat: "flat", fluffy, glass } as const;
 
 /**
@@ -100,7 +112,7 @@ export function AvatarPicker({
             aria-checked={(avatar.material ?? "flat") === item.id}
             disabled={disabled}
             onClick={() => onChange({ ...avatar, material: item.id })}
-            className={cn("flex min-w-20 flex-col items-center rounded-lg border px-2 py-1 text-xs hover:bg-muted", (avatar.material ?? "flat") === item.id && "ring-2 ring-ring ring-offset-1")}
+            className={cn("flex min-w-16 flex-col items-center rounded-2xl px-2 py-1 text-xs font-medium hover:bg-muted sm:min-w-20", (avatar.material ?? "flat") === item.id && "bg-muted ring-1 ring-ring")}
           >
             <BotAvatar avatar={{ ...avatar, material: item.id }} size={38} still />
             <span>{item.name}</span>
@@ -146,7 +158,7 @@ export function AvatarPicker({
               aria-checked={selected}
               aria-label={shape.name}
               className={cn(
-                "rounded-lg p-1",
+                "rounded-xl p-1 hover:bg-muted",
                 selected &&
                   "ring-2 ring-ring ring-offset-2 ring-offset-background",
               )}

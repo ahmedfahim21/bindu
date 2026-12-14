@@ -1,11 +1,12 @@
 "use client";
 
 /**
- * A small theme menu for Light, Dark, and System.
+ * Choose a light or dark palette, or follow the system.
  * The root layout's boot script has already painted the saved choice.
  * This keeps that choice after React loads, and follows the operating
  * system for as long as System stays selected.
  */
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,6 +14,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
+  DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import {
   applyTheme,
@@ -91,19 +93,21 @@ export function ThemeToggle({ className }: { className?: string }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          aria-label={`Theme: ${themeLabel(choice)}`}
-          className={className}
-          size="icon-xs"
+          aria-label={`Appearance: ${themeLabel(choice)}`}
+          className={cn("size-11 rounded-full sm:size-10 sm:border-border sm:bg-card", className)}
+          size="icon-lg"
           type="button"
           variant="ghost"
         >
           <ThemeIcon choice={choice} />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuRadioGroup onValueChange={select} value={choice}>
+      <DropdownMenuContent align="end" className="w-44 rounded-2xl p-2" sideOffset={8}>
+        <DropdownMenuLabel className="text-muted-foreground">Appearance</DropdownMenuLabel>
+        <DropdownMenuRadioGroup aria-label="Appearance" onValueChange={select} value={choice}>
           {themeChoices.map((item) => (
-            <DropdownMenuRadioItem key={item} value={item}>
+            <DropdownMenuRadioItem className="h-10 gap-3 rounded-lg" key={item} value={item}>
+              <ThemeIcon choice={item} />
               {themeLabel(item)}
             </DropdownMenuRadioItem>
           ))}

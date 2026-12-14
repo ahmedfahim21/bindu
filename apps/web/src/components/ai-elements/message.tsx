@@ -27,7 +27,7 @@ export const MessageContent = ({
 }: MessageContentProps) => (
   <div
     className={cn(
-      "flex w-fit min-w-0 max-w-[85%] flex-col gap-2 overflow-hidden wrap-anywhere rounded-xl bg-[#eeeeee] px-3 py-3 text-sm text-foreground md:max-w-[min(34rem,72%)] dark:bg-zinc-800 dark:text-zinc-100",
+      "flex w-fit min-w-0 max-w-[85%] flex-col gap-2 overflow-hidden wrap-anywhere chat-bubble text-foreground md:max-w-[min(34rem,72%)]",
       className,
     )}
     {...props}

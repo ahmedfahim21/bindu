@@ -37,7 +37,10 @@ test -z "$replayed"
 # Reopen the durable event journal after restarting the native runner.
 "${compose[@]}" restart -t 45 api
 "${compose[@]}" up --no-build --wait --wait-timeout 120
-after_restart=$(local_curl --fail --silent --show-error --max-time 20 \
+# HTTP health can return before Rivet recovers the owner actor. Give the
+# cold replay the same bounded wait as the initial event stream.
+after_restart=$(local_curl --fail --silent --show-error --max-time 60 \
+  --write-out '%{stderr}Post-restart event replay took %{time_total}s\n' \
   -H 'Authorization: Bearer fixture-alice' "$events_url")
 grep -q '"status":"completed"' <<< "$after_restart"
 test "$(awk '/^id: / {last=$2} END {print last}' <<< "$after_restart")" = "$cursor"

@@ -2,7 +2,7 @@
 /** Account-wide app connections, shared by all bots. */
 import { useEffect, useRef, useState } from "react";
 import type { Connection } from "@bindu/contracts";
-import { Inbox, Mail, Plug, XIcon } from "lucide-react";
+import { Inbox, Mail, LayoutGrid, XIcon } from "lucide-react";
 import { useSwipeable } from "react-swipeable";
 import { useWebHaptics } from "web-haptics/react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
@@ -24,7 +24,7 @@ export function ConnectionPanel(props: Props) {
   }
   return <Dialog open={open} onOpenChange={changeOpen}>
     <DialogTrigger asChild>
-      <Button aria-label="Connections" title="Connections" size="icon-lg" variant="outline" className="size-11 rounded-full md:size-10"><Plug className="size-5" /></Button>
+      <Button aria-label="Connections" title="Connections" size="icon-lg" variant="outline" className="size-11 gap-2 rounded-full md:h-10 md:w-auto md:px-4"><LayoutGrid className="size-[18px]" /><span className="hidden md:inline">Apps</span></Button>
     </DialogTrigger>
     <DialogContent showCloseButton={false} className="overflow-hidden rounded-3xl p-0 max-md:top-auto max-md:bottom-0 sm:max-w-none max-md:max-w-none max-md:motion-safe:data-[state=open]:animate-[show-apps_180ms_ease-out] max-md:motion-safe:data-[state=closed]:animate-[hide-apps_150ms_ease-in] max-md:translate-y-0 max-md:rounded-b-none md:max-w-lg">
       <AppList {...props} onClose={() => changeOpen(false)} />

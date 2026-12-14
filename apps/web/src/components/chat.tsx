@@ -1,11 +1,12 @@
 "use client";
 /** A durable run ID is created before subscription. Navigating away never cancels the run. */
 import { Dictation } from "./dictation";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { ArrowUp, Mic, Check, Paperclip, X, LoaderCircle, Monitor, ShieldCheck, Square } from "lucide-react";
 import { type ApiClient, botPath, post, runPath, message, ApiError } from "@/lib/api";
 import type { Approval, Bot, BotScreen, Run, UserQuestion, QuestionAnswer } from "@/lib/contracts";
 import { terminalStatuses, useRunEvents } from "@/lib/use-run-events";
+import { BotPortrait } from "./bindu-art";
 import { BotAvatar } from "./bot-avatar";
 import { defaultAvatar } from "@bindu/contracts/avatar";
 import { chatImageLimits as limits } from "@bindu/contracts";
@@ -19,7 +20,7 @@ import { Textarea } from "./ui/textarea";
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "./ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "./ai-elements/message";
 
-export function Chat({ api, bot, fixture, showDetails, onCloseDetails, onPreview }: { api: ApiClient; bot: Bot; fixture: boolean; showDetails: boolean; onCloseDetails: () => void; onPreview: (preview: string) => void }) {
+export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, onPreview }: { header: ReactNode; api: ApiClient; bot: Bot; fixture: boolean; showDetails: boolean; onCloseDetails: () => void; onPreview: (preview: string) => void }) {
   const [runs, setRuns] = useState<Run[]>();
   const [files, setFiles] = useState<File[]>([]);
   const picker = useRef<HTMLInputElement>(null);
@@ -109,19 +110,26 @@ export function Chat({ api, bot, fixture, showDetails, onCloseDetails, onPreview
   <section onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
     onDrop={event => {
       if (event.dataTransfer.files.length) { event.preventDefault(); attach(event.dataTransfer.files); }
-    }} aria-label={`Chat with ${bot.name}`} className="flex min-w-0 flex-1 flex-col">
+    }} aria-label={`Chat with ${bot.name}`} className={`relative flex min-w-0 flex-1 flex-col ${showDetails ? "max-md:invisible" : ""}`}>
+    {header}
     <Conversation className="min-h-0">
-      {runs?.length === 0 && !pending ? <ConversationEmptyState icon={<BotAvatar avatar={bot.avatar ?? defaultAvatar} size={64} />} title={`Say hello to ${bot.name}`} description="Ask anything. Your bot can keep working after you close this tab." /> :
-        <ConversationContent scrollClassName="overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" className="mx-auto w-full max-w-3xl gap-4 px-4 py-6" style={{ "--chat-avatar-color": (bot.avatar ?? defaultAvatar).color } as CSSProperties}>
+      {runs?.length === 0 && !pending ? <ConversationEmptyState className="overflow-y-auto px-5 pt-20">
+        <div className="my-auto w-full max-w-lg">
+          <BotPortrait><BotAvatar avatar={bot.avatar ?? defaultAvatar} size={104} /></BotPortrait>
+          <h2 className="greeting pt-3">Say hello to {bot.name}</h2>
+          <p className="mx-auto mt-3 max-w-sm text-pretty text-[15px] text-muted-foreground">Ask a question or schedule a task. Your bot can keep working after you close this tab.</p>
+        </div>
+      </ConversationEmptyState> :
+        <ConversationContent scrollClassName="overflow-auto scroll-pt-20 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" className="mx-auto w-full max-w-3xl gap-6 px-4 pt-20 pb-5" style={{ "--chat-avatar-color": (bot.avatar ?? defaultAvatar).color } as CSSProperties}>
           {runs === undefined && !error && <p className="chat-loading text-center text-sm text-muted-foreground">Loading conversation…</p>}
           {runs?.map((run) => <RunCard key={run.id} api={api} bot={bot} run={run} onImage={setPreview} />)}
           {pending && <ThinkingIndicator bot={bot} state="thinking" label="Thinking…" />}
         </ConversationContent>}
       <ConversationScrollButton aria-label="Scroll to latest message" />
     </Conversation>
-    <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 pt-2">
+    <div className="mx-auto w-full max-w-3xl shrink-0 px-3 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-6">
       {error && <p role="alert" className="mb-2 text-sm text-destructive">{error}</p>}
-      <form onSubmit={send} className="flex flex-wrap items-end gap-1 rounded-2xl border bg-card p-2 shadow-xs focus-within:ring-1 focus-within:ring-ring">
+      <form onSubmit={send} className="composer flex flex-wrap items-end gap-1 border bg-card p-1.5">
         {files.length > 0 && <div className="flex w-full gap-2 overflow-x-auto p-1">
           {files.map((file,index) => <div key={index} className="relative shrink-0">
             <ImagePreview file={file} />
@@ -134,24 +142,23 @@ export function Chat({ api, bot, fixture, showDetails, onCloseDetails, onPreview
           if (event.target.files) attach(event.target.files);
           event.target.value = "";
         }} />
-        {!dictating && <Button type="button" variant="ghost" size="icon-lg" className="size-11 rounded-full" aria-label="Attach images"
-          title="Attach up to 10 images, 5 MB each" disabled={pending || files.length >= limits.count} onClick={() => picker.current?.click()}><Paperclip /></Button>}
+        {!dictating && <Button type="button" variant="ghost" size="icon-lg" className="size-11 rounded-full bg-muted" aria-label="Attach images"
+          title="Attach up to 10 images, 5 MB each" disabled={pending || files.length >= limits.count} onClick={() => picker.current?.click()}><Paperclip className="size-5" /></Button>}
         <Textarea ref={promptRef} readOnly={pending || dictating} onPaste={event => {
           if (event.clipboardData.files.length) { event.preventDefault(); attach(event.clipboardData.files); }
-        }} aria-label="Message" maxLength={20000} placeholder={`Message ${bot.name}…`} value={prompt} onChange={(event) => setPrompt(event.target.value)} className={`max-h-48 min-h-11 min-w-0 resize-none border-none bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent ${dictating ? (prompt ? "w-full" : "hidden") : "flex-1"}`} onKeyDown={(event) => {
+        }} aria-label="Message" maxLength={20000} placeholder={`Message ${bot.name}…`} value={prompt} onChange={(event) => setPrompt(event.target.value)} className={`max-h-48 min-h-11 min-w-0 resize-none px-1.5 py-2.5 leading-6 md:text-base border-none bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent ${dictating ? (prompt ? "w-full" : "hidden") : "flex-1"}`} onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
         }} />
         {dictating ? <Dictation api={api} botId={bot.id} onFinish={finishDictation} /> :
-          <Button type="button" variant="secondary" size="icon-lg" className="size-11 rounded-full" disabled={pending}
+          <Button type="button" variant="ghost" size="icon-lg" className="size-11 rounded-full" disabled={pending}
             aria-label="Start dictation" title="Dictate up to 30 seconds" onClick={() => {
               const input = promptRef.current!;
               selection.current = [input.selectionStart, input.selectionEnd];
               setError(undefined);
               setDictating(true);
             }}><Mic className="size-5" /></Button>}
-        <Button aria-label="Send message" type="submit" size="icon-lg" className="size-11 rounded-full" disabled={dictating || pending || (!prompt.trim() && !files.length)}>{pending ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}</Button>
+        <Button aria-label="Send message" type="submit" size="icon-lg" className="size-11 rounded-full" disabled={dictating || pending || (!prompt.trim() && !files.length)}>{pending ? <LoaderCircle className="animate-spin" /> : <ArrowUp className="size-5" />}</Button>
       </form>
-      <p className="mt-2 text-center text-[11px] text-muted-foreground">Bindu keeps working even when you leave.</p>
     </div>
   </section>
   {preview && <Dialog open onOpenChange={open => { if (!open) setPreview(undefined); }}>
@@ -161,7 +168,7 @@ export function Chat({ api, bot, fixture, showDetails, onCloseDetails, onPreview
     </DialogContent>
   </Dialog>}
   {showDetails && <SchedulesPanel api={api} bot={bot} onClose={onCloseDetails}>
-    <div className="border-t px-4 py-4">
+    <div className="px-5 py-4">
       <h2 className="mb-2 text-sm font-semibold">Screen</h2>
       <Button className="w-full justify-start" variant="outline" onClick={() => setScreenOpen(true)}><Monitor /> See bot’s screen</Button>
     </div>
@@ -245,7 +252,7 @@ function RunCard({ api, bot, run, onImage }: { api: ApiClient; bot: Bot; run: Ru
   }
   return <article id={`run-${run.id}`} className="flex scroll-mt-4 flex-col gap-4">
     <Message from="user">
-      <MessageContent className="whitespace-pre-wrap bg-[color-mix(in_srgb,var(--chat-avatar-color)_18%,#f4f4f5)] text-zinc-950 dark:bg-[color-mix(in_srgb,var(--chat-avatar-color)_36%,#27272a)] dark:text-zinc-50">
+      <MessageContent className="whitespace-pre-wrap">
         {run.imageIds && <div className="flex flex-wrap justify-end gap-2">
           {run.imageIds.map((id,index) => {
             const path = `${botPath(bot.id)}/images/${id}`;
@@ -343,7 +350,7 @@ function QuestionCard({ item, answer, active, submit }: {
           className="h-10 min-w-0 flex-1 rounded-lg bg-transparent px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
           value={custom} onChange={event => setCustom(event.target.value)} />
         <Button type="submit" aria-label="Submit answer" className="rounded-full" size="icon"
-          disabled={!choices.length && !custom.trim()}>{pending ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}</Button>
+          disabled={!choices.length && !custom.trim()}>{pending ? <LoaderCircle className="animate-spin" /> : <ArrowUp className="size-5" />}</Button>
       </div>
       {error && <p role="alert" className="mt-2 text-destructive">{error}</p>}
     </fieldset>

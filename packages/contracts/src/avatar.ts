@@ -1,8 +1,8 @@
 /**
  * The preset avatars a bot can wear.
  * Colors are open-bot-avatar's picker, without white, in that order.
- * Shapes are that library's starter objects, then the gallery objects from
- * the same repo, by name. The web app mounts them live, so they have volume,
+ * Shapes are that library's starter objects, then the gallery and Bindu
+ * originals, by name. The web app mounts them live, so they have volume,
  * blink, and look toward the pointer. Generate and upload are not part of this.
  */
 import {
@@ -10,6 +10,7 @@ import {
   validateAvatar,
   type AvatarDefinition,
 } from "open-bot-avatar";
+import bindu from "./gallery/bindu.json" with { type: "json" };
 import book from "./gallery/book.json" with { type: "json" };
 import brain from "./gallery/brain.json" with { type: "json" };
 import bull from "./gallery/bull.json" with { type: "json" };
@@ -19,11 +20,14 @@ import cat from "./gallery/cat.json" with { type: "json" };
 import cloud from "./gallery/cloud.json" with { type: "json" };
 import ghost from "./gallery/ghost.json" with { type: "json" };
 import magnifier from "./gallery/magnifier.json" with { type: "json" };
+import mango from "./gallery/mango.json" with { type: "json" };
+import marigold from "./gallery/marigold.json" with { type: "json" };
 import paintBrush from "./gallery/paint-brush.json" with { type: "json" };
 import palette from "./gallery/palette.json" with { type: "json" };
 import rocket from "./gallery/rocket.json" with { type: "json" };
 import shield from "./gallery/shield.json" with { type: "json" };
 import star from "./gallery/star.json" with { type: "json" };
+import summit from "./gallery/summit.json" with { type: "json" };
 import witchHat from "./gallery/witch-hat.json" with { type: "json" };
 
 export const avatarColors = [
@@ -42,6 +46,7 @@ export const avatarColors = [
 export type AvatarColor = (typeof avatarColors)[number]["value"];
 
 const galleryFiles = [
+  bindu,
   book,
   brain,
   bull,
@@ -51,11 +56,14 @@ const galleryFiles = [
   cloud,
   ghost,
   magnifier,
+  mango,
+  marigold,
   paintBrush,
   palette,
   rocket,
   shield,
   star,
+  summit,
   witchHat,
 ];
 
@@ -95,7 +103,7 @@ export type BotAvatar = {
   material?: AvatarMaterial;
 };
 
-/** What a new bot wears before anyone picks: the first starter, in blue. */
+/** Legacy bots without a saved avatar keep the original blue controller. */
 export const defaultAvatar: BotAvatar = {
   shape: "controller",
   color: "#1f7cf2",

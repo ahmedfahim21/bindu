@@ -122,4 +122,12 @@ export function serverThemeChoice(): ThemeChoice {
  * The rules match readThemeChoice and themeIsDark. It lives here as a string
  * because the browser has to run it while parsing the document, before modules load.
  */
-export const themeBootScript = `(function(){try{var stored=localStorage.getItem(${JSON.stringify(themeStorageKey)});var theme=stored==="light"||stored==="dark"||stored==="system"?stored:"system";var dark=theme==="dark"||(theme==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);var root=document.documentElement;root.classList.toggle("dark",dark);root.dataset.theme=theme;}catch(e){}})();`;
+export const themeBootScript = `(function(){
+  var root = document.documentElement, theme = "system";
+  try {
+    var stored = localStorage.getItem(${JSON.stringify(themeStorageKey)});
+    if (stored === "light" || stored === "dark") theme = stored;
+  } catch (e) {}
+  root.classList.toggle("dark", theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches));
+  root.dataset.theme = theme;
+})();`;
