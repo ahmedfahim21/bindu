@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "./theme-toggle";
 import { BinduMark } from "./bindu-art";
-import { BotAvatar, suggestedAvatar } from "./bot-avatar";
+import { BotAvatar } from "./bot-avatar";
 
 export function Landing({ mode, notice, passwordTestEnabled }: { mode: AuthMode; notice?: string; passwordTestEnabled: boolean }) {
   return <main className="flex min-h-svh flex-col items-center justify-center px-4 py-16">
@@ -15,10 +15,10 @@ export function Landing({ mode, notice, passwordTestEnabled }: { mode: AuthMode;
     <div className="flex w-full max-w-sm flex-col items-center">
       <div aria-hidden className="flex items-end justify-center sm:gap-2">
         <BotAvatar avatar={{ shape: "cat", color: "#8b5cf6", material: "fluffy" }} size={80} />
-        <BotAvatar avatar={{ ...suggestedAvatar(0), material: "fluffy" }} size={128} />
-        <BotAvatar avatar={{ shape: "barbell", color: "#f8a01c", material: "glass" }} size={80} />
+        <BinduMark size={128} />
+        <BotAvatar avatar={{ shape: "barbell", color: "#1f7cf2", material: "glass" }} size={80} />
       </div>
-      <h1 className="greeting mt-5 flex items-center gap-2"><BinduMark />Bindu</h1>
+      <h1 className="greeting mt-5">Bindu</h1>
       <p className="mt-3 text-center text-[15px] text-muted-foreground">Your personal assistant. Here, even when you’re away.</p>
       {notice && <p role="alert" className="mt-4 text-sm text-destructive">{notice}</p>}
       {mode === "oauth" && <form className="mt-8 w-full" action={signInWithGoogle}><Button type="submit" variant="outline" className="h-11 w-full rounded-full">Sign in with Google</Button></form>}

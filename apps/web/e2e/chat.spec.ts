@@ -372,6 +372,7 @@ test("only the hovered avatar reacts across sign-in, bot list, chat and schedule
   await page.goto("/");
   const signInAvatars = page.locator("main [data-shape]");
   await expect(signInAvatars).toHaveCount(3);
+  await expect(signInAvatars.nth(1)).toHaveAttribute("data-shape", "bindu");
   await expect(signInAvatars.nth(1)).toHaveCSS("width", "128px");
   await expect(signInAvatars.nth(1)).toHaveAttribute("data-material", "fluffy");
   await expect(signInAvatars.first()).toHaveCSS("width", "80px");
@@ -818,34 +819,32 @@ test("dictation inserts after stop, cancels locally and never sends", async ({pa
   await expect(input).toHaveValue("Keep my draft");
 });
 
-test("chat styles preserve drafts, fit narrow screens and persist independently of dark mode", async ({ page }) => {
+test("Doodle ignores old artwork preferences and keeps the appearance control on mobile", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("bindu-style", "brush"));
   await signIn(page, "Bob");
   await createBot(page, "Notebook");
   const selected = page.getByRole("link", { name: /Notebook/ });
   await expect(selected).toHaveAttribute("aria-current", "page");
   await expect(selected).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(page.locator("html")).toHaveAttribute("data-style", "doodle");
+  await expect(page.locator(".bindu-wordmark [data-shape=bindu] canvas")).toBeVisible();
+  await expect(page.locator("nav .landscape")).toHaveCSS("background-image", /doodle\.webp/);
   const draft = page.getByRole("textbox", { name: "Message" });
-  const picker = page.getByRole("button", { name: /^Style and theme/ });
+  const picker = page.getByRole("button", { name: /^Appearance:/ });
   await draft.fill("Keep this draft");
-  for (const style of ["brush", "doodle", "halftone"]) {
-    await picker.click();
-    await page.getByRole("menuitemradio", { name: new RegExp(style, "i") }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-style", style);
-    await page.keyboard.press("Escape");
-    await expect(draft).toHaveValue("Keep this draft");
-    for (const width of [320, 375, 414, 768, 1280]) {
-      await page.setViewportSize({ width, height: 740 });
-      await expect(draft).toBeInViewport();
-      await expect(picker).toBeInViewport();
-      await expect(page.getByRole("button", { name: "Send message" })).toBeInViewport();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    }
+  for (const width of [1280, 768, 414, 375, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    await expect(draft).toBeInViewport();
+    await expect(picker).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Send message" })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
   await picker.click();
-  await page.getByRole("menuitemradio", { name: /brush/i }).click();
+  await expect(page.getByRole("menuitemradio")).toHaveText(["Light", "Dark", "System"]);
   await page.getByRole("menuitemradio", { name: "Dark" }).click();
+  await expect(draft).toHaveValue("Keep this draft");
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-style", "brush");
+  await expect(page.locator("html")).toHaveAttribute("data-style", "doodle");
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  await expect(picker).toHaveAccessibleName(/brush, Dark/);
+  await expect(picker).toHaveAccessibleName("Appearance: Dark");
 });

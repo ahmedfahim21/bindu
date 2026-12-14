@@ -1,14 +1,10 @@
 /**
- * The illustration style and color scheme are independent browser preferences.
+ * The appearance of the web chat: light, dark, or the operating system.
  * The choice is kept in this browser. The boot script applies it before
  * the first paint, and the toggle applies it again after React loads.
  */
 
 export const themeStorageKey = "bindu-theme";
-
-const styleStorageKey = "bindu-style";
-export const styles = ["halftone", "brush", "doodle"] as const;
-export type ChatStyle = (typeof styles)[number];
 
 export const themeChoices = ["light", "dark", "system"] as const;
 
@@ -53,44 +49,20 @@ export function themeIsDark(
 
 /** Used for this view when the browser rejects storage. */
 let memoryChoice: ThemeChoice | undefined;
-let memoryStyle: ChatStyle | undefined;
-
-/** Keep a working in-page choice even if the browser refuses to persist a preference. */
-function readPreference(key: string) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-export function readStoredStyle(): ChatStyle {
-  const stored = memoryStyle ?? readPreference(styleStorageKey);
-  return styles.find((style) => style === stored) ?? styles[0];
-}
-
-export function saveStyle(value: string) {
-  const style = styles.find((item) => item === value);
-  if (!style) return;
-  memoryStyle = savePreference(styleStorageKey, style) ? undefined : style;
-  document.documentElement.dataset.style = style;
-  window.dispatchEvent(new Event(themeChangeEvent));
-}
-
-function savePreference(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
-  }
-}
+let storageBlocked = false;
 
 const themeChangeEvent = "bindu-theme-change";
 
 /** The choice saved in this browser, or system when storage is empty or blocked. */
 export function readStoredThemeChoice(): ThemeChoice {
-  return memoryChoice ?? readThemeChoice(readPreference(themeStorageKey));
+  if (typeof window === "undefined" || storageBlocked) {
+    return memoryChoice ?? "system";
+  }
+  try {
+    return readThemeChoice(localStorage.getItem(themeStorageKey));
+  } catch {
+    return memoryChoice ?? "system";
+  }
 }
 
 /**
@@ -99,7 +71,7 @@ export function readStoredThemeChoice(): ThemeChoice {
  */
 export function subscribeToTheme(onChange: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === themeStorageKey || event.key === styleStorageKey || event.key === null) onChange();
+    if (event.key === themeStorageKey || event.key === null) onChange();
   };
   window.addEventListener(themeChangeEvent, onChange);
   window.addEventListener("storage", onStorage);
@@ -128,7 +100,14 @@ export function applyTheme(choice: ThemeChoice): void {
  * A blocked store still changes the current view.
  */
 export function saveThemeChoice(choice: ThemeChoice): void {
-  memoryChoice = savePreference(themeStorageKey, choice) ? undefined : choice;
+  memoryChoice = choice;
+  try {
+    localStorage.setItem(themeStorageKey, choice);
+    storageBlocked = false;
+  } catch {
+    // Private browsing can reject storage. The page still follows the choice.
+    storageBlocked = true;
+  }
   applyTheme(choice);
   window.dispatchEvent(new Event(themeChangeEvent));
 }
@@ -144,12 +123,10 @@ export function serverThemeChoice(): ThemeChoice {
  * because the browser has to run it while parsing the document, before modules load.
  */
 export const themeBootScript = `(function(){
-  var root = document.documentElement, theme = "system", styles = ${JSON.stringify(styles)};
+  var root = document.documentElement, theme = "system";
   try {
     var stored = localStorage.getItem(${JSON.stringify(themeStorageKey)});
     if (stored === "light" || stored === "dark") theme = stored;
-    var style = localStorage.getItem(${JSON.stringify(styleStorageKey)});
-    root.dataset.style = styles.includes(style) ? style : styles[0];
   } catch (e) {}
   root.classList.toggle("dark", theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches));
   root.dataset.theme = theme;

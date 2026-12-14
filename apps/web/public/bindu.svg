@@ -1,15 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <g fill="#ff5b32">
-    <circle cx="29" cy="35" r="28"/>
-    <circle cx="56" cy="8" r="7"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 1 92 92" width="64" height="64">
+  <title>Bindu</title>
+  <defs>
+    <radialGradient id="daylight" cx=".38" cy=".12" r=".92">
+      <stop stop-color="#ffce4f"/>
+      <stop offset=".66" stop-color="#ffac13"/>
+      <stop offset="1" stop-color="#f58608"/>
+    </radialGradient>
+  </defs>
+  <!-- Bindu's sunrise silhouette with wider eyes and rays for the 16px tab. -->
+  <path fill="url(#daylight)" d="M8 75C8 53 27 34 50 34C73 34 92 53 92 75Q92 87 79 87H21Q8 87 8 75Z"/>
+  <g fill="#ffa315">
+    <circle cx="50" cy="15" r="9"/>
+    <path d="M11 27C5 20 14 12 20 18L26 25C31 32 22 40 16 33ZM80 18C86 12 95 20 89 27L84 33C78 40 69 32 74 25Z"/>
   </g>
-  <g transform="rotate(-10 29 35)" fill="#241820">
-    <rect x="18" y="24" width="6.5" height="12" rx="3.25"/>
-    <rect x="38" y="24" width="6.5" height="12" rx="3.25"/>
-    <path d="M27 39q4.25 6 8.5 0" fill="none" stroke="#241820" stroke-width="3.5" stroke-linecap="round"/>
-    <g fill="#ffac80">
-      <ellipse cx="15" cy="40" rx="5" ry="3"/>
-      <ellipse cx="47" cy="40" rx="5" ry="3"/>
-    </g>
+  <g fill="#261903">
+    <rect x="34" y="52" width="10" height="21" rx="5"/>
+    <rect x="56" y="52" width="10" height="21" rx="5"/>
   </g>
 </svg>

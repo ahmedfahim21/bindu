@@ -1,21 +1,19 @@
 /* Hallmark · macrostructure: Workbench · tone: calm with a playful detail · anchor hue: ink blue
  * Hallmark · pre-emit critique: P5 H4 E4 S5 R4 V4
  * custom: illustrated personal bot inbox · N3 side rail · Ft2 account row
- * light / serif and humanist sans / cool · Fraunces and DM Sans
- * paper oklch(100% 0 0) · accent oklch(47% 0.135 253)
+ * Doodle / warm paper and DM Sans · Fraunces reserved for Brush
+ * paper oklch(100% 0 0) · accent oklch(49% 0.19 266)
  * Personal bot owners reading and replying quickly. Original landscape and avatar art.
  */
 :root {
   --font-body: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Fraunces Variable", Georgia, serif;
-  --font-greeting: var(--font-display);
   --space-xs: 0.5rem;
   --space-sm: 0.75rem;
   --space-md: 1rem;
   --space-lg: 1.5rem;
   --text-chat: 1rem;
   --text-greeting: clamp(1.65rem, 2.6vw, 2.125rem);
-  --radius-bubble: 1.25rem;
   --radius-compose: 1.875rem;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --dur-short: 140ms;
@@ -23,28 +21,22 @@
   --paper: oklch(100% 0 0);
   --ink: oklch(23% 0.014 258);
   --ink-soft: oklch(48% 0.018 258);
-  --wash: oklch(97.7% 0.005 258);
-  --bubble: oklch(96% 0.005 258);
-  --print: oklch(47% 0.135 253);
-  --sun: oklch(67% 0.205 39);
-  --artwork: url("/art/halftone.webp");
   --tint: 14%;
   --shade: oklch(23% 0.018 258 / 8%);
-  --composer-shadow: 0 3px 16px var(--shade), 0 1px 3px var(--shade);
 }
 
 :root.dark {
   --paper: oklch(18.5% 0.009 258);
   --ink: oklch(96% 0.004 258);
   --ink-soft: oklch(74% 0.013 258);
-  --wash: oklch(16% 0.008 258);
-  --bubble: oklch(25% 0.011 258);
-  --print: oklch(79% 0.11 245);
   --tint: 32%;
   --shade: oklch(0% 0 0 / 18%);
 }
 
+/* Brush stays available to the design team via the root data-style attribute. */
 :root[data-style="brush"] {
+  --font-greeting: var(--font-display);
+  --composer-shadow: 0 3px 16px var(--shade), 0 1px 3px var(--shade);
   --paper: oklch(99% 0.007 85);
   --ink: oklch(24% 0.014 66);
   --ink-soft: oklch(46% 0.02 66);

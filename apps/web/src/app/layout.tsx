@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   icons: { icon: { url: "/bindu.svg", type: "image/svg+xml", sizes: "any" } },
 };
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+  return <html lang="en" data-style="doodle" className="h-full antialiased" suppressHydrationWarning>
     <head><script dangerouslySetInnerHTML={{ __html: themeBootScript }} /></head>
     <body className="min-h-full">{children}</body>
   </html>;

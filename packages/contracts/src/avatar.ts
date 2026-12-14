@@ -10,6 +10,7 @@ import {
   validateAvatar,
   type AvatarDefinition,
 } from "open-bot-avatar";
+import bindu from "./gallery/bindu.json" with { type: "json" };
 import book from "./gallery/book.json" with { type: "json" };
 import brain from "./gallery/brain.json" with { type: "json" };
 import bull from "./gallery/bull.json" with { type: "json" };
@@ -45,6 +46,7 @@ export const avatarColors = [
 export type AvatarColor = (typeof avatarColors)[number]["value"];
 
 const galleryFiles = [
+  bindu,
   book,
   brain,
   bull,

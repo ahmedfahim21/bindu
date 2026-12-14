@@ -290,28 +290,20 @@ html, body {
 .greeting { font-size: var(--text-greeting); text-wrap: balance; }
 [data-style="doodle"] :is(.bindu-wordmark, .greeting) { font-weight: 700; }
 
-.landscape, .style-sample {
+.landscape {
   aspect-ratio: 3;
   background: var(--artwork) center / contain no-repeat;
 }
-[data-sample="halftone"] { --artwork: url("/art/halftone.webp"); }
-[data-sample="brush"] { --artwork: url("/art/brush.webp"); }
-[data-sample="doodle"] { --artwork: url("/art/doodle.webp"); }
-.dark [data-sample="doodle"],
 .dark[data-style="doodle"] .landscape { filter: invert(1) hue-rotate(180deg); }
 
 .bot-portrait { margin-block: var(--space-lg); }
-.portrait-brush, .portrait-doodle,
-:is([data-style="brush"], [data-style="doodle"]) .portrait-print { display: none; }
+.portrait-brush, .portrait-doodle { display: none; }
 [data-style="brush"] .portrait-brush,
 [data-style="doodle"] .portrait-doodle { display: initial; }
 
-/* Keep textures local to the flat characters. Glass and fur retain their own finish. */
-:root[data-style="halftone"] [data-material="flat"] > div {
-  mask-image: linear-gradient(var(--ink) 40%, transparent 93%),
-    radial-gradient(circle, transparent 0.65px, var(--ink) 1px);
-  mask-size: 100% 100%, 3px 3px;
-}
+/* Show the small static mark until the live avatar mounts. */
+.bindu-mark:not(:has(canvas, svg)) { background: url("/bindu.svg") center / contain no-repeat; }
+
 [data-style="brush"] [data-material="flat"] { filter: saturate(.77); }
 [data-style="doodle"] [data-material="flat"] {
   filter: drop-shadow(1px 1px 0 var(--portrait-ink)) drop-shadow(-1px -1px 0 var(--portrait-ink));

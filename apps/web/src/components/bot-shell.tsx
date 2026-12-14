@@ -171,7 +171,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
     <nav aria-label="Bots" className={cn("max-md:fixed max-md:inset-0 max-md:z-30 max-md:motion-safe:animate-[show-bots_180ms_ease-out] flex w-full shrink-0 flex-col bg-sidebar text-sidebar-foreground md:w-64 lg:w-72 xl:w-[19rem]", !sidebar && "max-md:hidden")}>
       <div className="flex shrink-0 items-center justify-between gap-2 p-3 md:py-4 md:pl-5">
         {profile(true)}
-        <Link {...shellLink("/")} className="bindu-wordmark flex items-center gap-2 max-md:mr-auto"><BinduMark />Bindu</Link>
+        <Link {...shellLink("/")} className="bindu-wordmark flex items-center gap-1.5 max-md:mr-auto"><BinduMark />Bindu</Link>
         <div className="flex gap-2">
           <ThemeToggle className="size-11 md:hidden" />
           <Button ref={searchButton} aria-label="Search bots" aria-expanded={searchOpen} variant="outline" size="icon-lg" className="hidden size-10 rounded-full md:inline-flex"
@@ -213,7 +213,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
         {error && <p role="alert" className="p-3 text-sm text-destructive md:hidden">{error}</p>}
         {bots && bots.length > 0 && !filtered?.length && <p role="status" className="p-3 text-sm text-muted-foreground">No matching bots</p>}
         {bots?.length === 0 && <div className="mx-auto my-auto px-6 text-center md:hidden">
-          <BotPortrait><BotAvatar avatar={suggestedAvatar(0)} size={88} /></BotPortrait>
+          <BotPortrait><BinduMark size={88} /></BotPortrait>
           <h2 className="greeting">Create your first bot</h2>
           <p className="mt-3 text-sm text-muted-foreground">Tap + to choose a name and avatar.</p>
         </div>}
@@ -231,7 +231,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
         {active ? <Chat header={header} key={active.id} api={api} bot={active} fixture={clientAuth.mode === "fixture"} showDetails={schedules} onCloseDetails={() => showDetails(false)} onPreview={(preview) => setPreviews((previous) => ({ ...previous, [active.id]: preview }))} /> :
           <main className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto px-6 py-20 text-center">
             {header}
-            <BotPortrait><BotAvatar avatar={suggestedAvatar(0)} size={104} /></BotPortrait>
+            <BotPortrait><BinduMark size={104} /></BotPortrait>
             {bots === undefined ? <p className="text-sm text-muted-foreground">{error ? "Could not open Bindu." : "Loading your bots…"}</p> : pathname !== "/" ? <><h2 className="font-semibold">Bot not found</h2><Link {...shellLink("/")} className="text-sm underline">Return to your bots</Link></> :
               <div><h2 className="greeting">Create your first bot</h2>
                 <p className="mt-3 max-w-sm text-muted-foreground">Give it a name and a job. It can keep working even when you close this tab.</p>
