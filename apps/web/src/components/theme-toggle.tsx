@@ -1,11 +1,12 @@
 "use client";
 
 /**
- * A small theme menu for Light, Dark, and System.
+ * Switch artwork and color schemes independently, previewing each choice in place.
  * The root layout's boot script has already painted the saved choice.
  * This keeps that choice after React loads, and follows the operating
  * system for as long as System stays selected.
  */
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,17 +14,22 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import {
   applyTheme,
   readStoredThemeChoice,
+  readStoredStyle,
+  saveStyle,
+  styles,
   saveThemeChoice,
   serverThemeChoice,
   subscribeToTheme,
   themeChoices,
   type ThemeChoice,
 } from "@/lib/theme";
-import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
+import { MonitorIcon, MoonIcon, SunIcon, Palette } from "lucide-react";
 import { useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
 
 /** The words shown for each choice. */
@@ -65,6 +71,12 @@ export function ThemeToggle({ className }: { className?: string }) {
     serverThemeChoice,
   );
 
+  const style = useSyncExternalStore(subscribeToTheme, readStoredStyle, () => styles[0]);
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.style = readStoredStyle();
+  }, [style]);
+
   useLayoutEffect(() => {
     const stored = readStoredThemeChoice();
     applyTheme(stored);
@@ -91,19 +103,32 @@ export function ThemeToggle({ className }: { className?: string }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          aria-label={`Theme: ${themeLabel(choice)}`}
-          className={className}
-          size="icon-xs"
+          aria-label={`Style and theme: ${style}, ${themeLabel(choice)}`}
+          className={cn("h-11 gap-2 rounded-full px-3 sm:h-9 sm:border-border sm:bg-card", className)}
+          size="default"
           type="button"
           variant="ghost"
         >
-          <ThemeIcon choice={choice} />
+          <Palette className="size-[18px]" /><span className="hidden md:inline">Style</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuRadioGroup onValueChange={select} value={choice}>
+      <DropdownMenuContent align="end" className="w-56 rounded-2xl p-2" sideOffset={8}>
+        <DropdownMenuLabel className="text-muted-foreground">Chat style</DropdownMenuLabel>
+        <DropdownMenuRadioGroup aria-label="Chat style" onValueChange={saveStyle} value={style}>
+          {styles.map((item) => (
+            <DropdownMenuRadioItem className="h-12 gap-3 rounded-lg capitalize" key={item} value={item}
+              onSelect={(event) => event.preventDefault()}>
+              <span aria-hidden className="style-sample w-16" data-sample={item} />
+              {item}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-muted-foreground">Appearance</DropdownMenuLabel>
+        <DropdownMenuRadioGroup aria-label="Appearance" onValueChange={select} value={choice}>
           {themeChoices.map((item) => (
-            <DropdownMenuRadioItem key={item} value={item}>
+            <DropdownMenuRadioItem className="h-10 gap-3 rounded-lg" key={item} value={item} onSelect={(event) => event.preventDefault()}>
+              <ThemeIcon choice={item} />
               {themeLabel(item)}
             </DropdownMenuRadioItem>
           ))}

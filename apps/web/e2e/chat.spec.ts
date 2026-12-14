@@ -16,10 +16,11 @@ async function signIn(page: Page, user = "Alice") {
   await page.getByRole("button", { name: `Continue as ${user}` }).click();
   await expect(page.getByRole("navigation", { name: "Bots" })).toBeVisible();
 }
-async function createBot(page: Page, name: string) {
+async function createBot(page: Page, name: string, color?: string) {
   await expect(page.getByRole("button", { name: /^(New bot|Create a bot)$/i })).toHaveCount(1);
   await page.getByRole("navigation", { name: "Bots" }).getByRole("button", { name: "New bot", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
+  if (color) await page.getByRole("radio", { name: color, exact: true }).click();
   await page.getByRole("button", { name: "Create bot", exact: true }).click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/bots\//);
@@ -218,7 +219,7 @@ test("long chat bubbles stay separated and the hidden transcript scrollbar still
   await page.setViewportSize({ width: 1100, height: 650 });
   await page.emulateMedia({ colorScheme: "dark" });
   await signIn(page);
-  await createBot(page, "Transcript assistant");
+  await createBot(page, "Transcript assistant", "Blue");
   const lines = Array.from({ length: 18 }, (_, index) => `Message line ${index + 1}`);
   const prompt = [...lines, "LongUnbrokenText".repeat(15)].join("\n");
   await send(page, prompt);
@@ -374,7 +375,7 @@ test("only the hovered avatar reacts across sign-in, bot list, chat and schedule
   await signIn(page);
   await createBot(page, "Neighbor");
   const name = "Pointer assistant";
-  await createBot(page, name);
+  await createBot(page, name, "Blue");
   const listAvatar = page.getByRole("navigation", { name: "Bots" }).getByRole("link", { name: new RegExp(name) }).locator("[data-shape]");
   await expect(listAvatar).toHaveCSS("width", "48px");
   const neighbor = page.getByRole("link", { name: /Neighbor/ }).locator("[data-shape]");
@@ -761,4 +762,36 @@ test("dictation inserts after stop, cancels locally and never sends", async ({pa
   await start.click();
   await expect(page.getByText("Allow microphone access to dictate.")).toBeVisible();
   await expect(input).toHaveValue("Keep my draft");
+});
+
+test("chat styles preserve drafts, fit narrow screens and persist independently of dark mode", async ({ page }) => {
+  await signIn(page, "Bob");
+  await createBot(page, "Notebook");
+  const selected = page.getByRole("link", { name: /Notebook/ });
+  await expect(selected).toHaveAttribute("aria-current", "page");
+  await expect(selected).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const draft = page.getByRole("textbox", { name: "Message" });
+  const picker = page.getByRole("button", { name: /^Style and theme/ });
+  await draft.fill("Keep this draft");
+  for (const style of ["brush", "doodle", "halftone"]) {
+    await picker.click();
+    await page.getByRole("menuitemradio", { name: new RegExp(style, "i") }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-style", style);
+    await page.keyboard.press("Escape");
+    await expect(draft).toHaveValue("Keep this draft");
+    for (const width of [320, 375, 414, 768, 1280]) {
+      await page.setViewportSize({ width, height: 740 });
+      await expect(draft).toBeInViewport();
+      await expect(picker).toBeInViewport();
+      await expect(page.getByRole("button", { name: "Send message" })).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+  }
+  await picker.click();
+  await page.getByRole("menuitemradio", { name: /brush/i }).click();
+  await page.getByRole("menuitemradio", { name: "Dark" }).click();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-style", "brush");
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await expect(picker).toHaveAccessibleName(/brush, Dark/);
 });

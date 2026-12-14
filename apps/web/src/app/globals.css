@@ -1,4 +1,7 @@
 @import "tailwindcss";
+@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/fraunces";
+@import "../../../../tokens.css";
 @source "../../node_modules/streamdown/dist/*.js";
 
 @custom-variant dark (&:is(.dark *));
@@ -198,5 +201,138 @@
 @media (width < 48rem) {
   html:has(.bot-shell) {
     overscroll-behavior-x: none;
+  }
+}
+
+/* Map the chat palette to the existing UI kit, including portalled menus. */
+:root, :root.dark {
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper);
+  --card-foreground: var(--ink);
+  --popover: var(--paper);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--paper);
+  --secondary: var(--bubble);
+  --secondary-foreground: var(--ink);
+  --muted: var(--bubble);
+  --muted-foreground: var(--ink-soft);
+  --accent: var(--bubble);
+  --accent-foreground: var(--ink);
+  --border: color-mix(in oklab, var(--ink) 13%, var(--paper));
+  --input: color-mix(in oklab, var(--ink) 22%, var(--paper));
+  --ring: var(--print);
+  --sidebar: var(--wash);
+  --sidebar-foreground: var(--ink);
+  --sidebar-accent: color-mix(in oklab, var(--ink) 8%, var(--wash));
+  --portrait-ink: var(--ink);
+  --font-sans: var(--font-body);
+}
+
+:root.dark {
+  --card: var(--bubble);
+  --popover: var(--bubble);
+  --accent: var(--sidebar-accent);
+  --sidebar-accent: color-mix(in oklab, var(--ink) 14%, var(--wash));
+  --portrait-ink: var(--paper);
+}
+
+html, body {
+  overflow-x: clip;
+  font-family: var(--font-body);
+}
+
+:where(button, a, input, textarea, [role="switch"], [role="radio"]):not([data-slot]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  transition: none;
+}
+
+[data-slot="button"] {
+  transition: transform var(--dur-short) var(--ease-out);
+}
+:where(button, [role="menuitemradio"]):not(:disabled) { cursor: pointer; }
+:where(h1, h2, h3) { min-width: 0; overflow-wrap: anywhere; }
+
+.bindu-wordmark, .greeting {
+  font-family: var(--font-greeting);
+  font-weight: 525;
+  line-height: 1.16;
+  letter-spacing: -0.04em;
+}
+
+.bindu-wordmark { font-size: 1.5rem; }
+.greeting { font-size: var(--text-greeting); text-wrap: balance; }
+[data-style="doodle"] :is(.bindu-wordmark, .greeting) { font-weight: 700; }
+
+.landscape, .style-sample {
+  aspect-ratio: 3;
+  background: var(--artwork) center / contain no-repeat;
+}
+[data-sample="halftone"] { --artwork: url("/art/halftone.webp"); }
+[data-sample="brush"] { --artwork: url("/art/brush.webp"); }
+[data-sample="doodle"] { --artwork: url("/art/doodle.webp"); }
+.dark [data-sample="doodle"],
+.dark[data-style="doodle"] .landscape { filter: invert(1) hue-rotate(180deg); }
+
+.bot-portrait { margin-block: var(--space-lg); }
+.portrait-brush, .portrait-doodle,
+:is([data-style="brush"], [data-style="doodle"]) .portrait-print { display: none; }
+[data-style="brush"] .portrait-brush,
+[data-style="doodle"] .portrait-doodle { display: initial; }
+
+/* Keep textures local to the flat characters. Glass and fur retain their own finish. */
+:root[data-style="halftone"] [data-material="flat"] > div {
+  mask-image: linear-gradient(var(--ink) 40%, transparent 93%),
+    radial-gradient(circle, transparent 0.65px, var(--ink) 1px);
+  mask-size: 100% 100%, 3px 3px;
+}
+[data-style="brush"] [data-material="flat"] { filter: saturate(.77); }
+[data-style="doodle"] [data-material="flat"] {
+  filter: drop-shadow(1px 1px 0 var(--portrait-ink)) drop-shadow(-1px -1px 0 var(--portrait-ink));
+}
+
+.chat-bubble {
+  background: var(--bubble);
+  border-radius: var(--radius-bubble);
+  font-size: var(--text-chat);
+  line-height: 1.55;
+  padding: var(--space-sm) var(--space-md);
+}
+
+.is-user .chat-bubble {
+  background: color-mix(in srgb, var(--chat-avatar-color) var(--tint), var(--paper));
+  border-bottom-right-radius: var(--space-xs);
+}
+.is-assistant .chat-bubble { border-bottom-left-radius: var(--space-xs); }
+[data-style="brush"] .is-assistant .chat-bubble {
+  padding-inline: 0;
+  background: transparent;
+}
+[data-style="doodle"] .chat-bubble { border: 1px solid var(--input); }
+
+.composer {
+  border-radius: var(--radius-compose);
+  box-shadow: var(--composer-shadow);
+}
+.composer:focus-within { border-color: var(--ring); }
+.composer textarea::placeholder { white-space: nowrap; }
+.composer textarea:placeholder-shown {
+  mask-image: linear-gradient(to right, black calc(100% - 1.25rem), transparent);
+}
+@media (max-height: 850px) {
+  .landing-art { display: none; }
+}
+[data-style="doodle"] .composer { border-color: var(--ink-soft); }
+[data-style="doodle"] .composer:focus-within { outline: 2px solid var(--ring); }
+[data-style="brush"] .composer button[type="submit"]:enabled {
+  background: var(--print);
+  color: var(--paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-shell *, [data-slot="dialog-content"] * {
+    transition: none;
   }
 }
