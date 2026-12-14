@@ -1,19 +1,9 @@
 /** The Bindu dot and its larger variations stay separate from the bot's saved avatar. */
 import type { ReactNode } from "react";
 
-/** A small sun printed as a series of concentric dot rings. */
+/** Use the same dot on every theme and in the browser tab. */
 export function BinduMark() {
-  return <svg aria-hidden viewBox="0 0 40 40" className="size-8 shrink-0 text-[var(--print)]" fill="currentColor">
-    <circle cx="20" cy="20" r="7" fill="var(--sun)" />
-    {[10, 14, 18].map((radius, index) => (
-      <g key={radius}>
-        {Array.from({ length: 12 + index * 6 }, (_, i) => (
-          <circle key={i} cx="20" cy={20 - radius} r={1.9 - index * 0.35}
-            transform={`rotate(${i * 360 / (12 + index * 6) + index * 10} 20 20)`} />
-        ))}
-      </g>
-    ))}
-  </svg>;
+  return <span aria-hidden className="size-8 shrink-0 bg-[url('/bindu.svg')] bg-contain bg-no-repeat" />;
 }
 
 /** Print marks around the live character leave its canvas and pointer target untouched. */
