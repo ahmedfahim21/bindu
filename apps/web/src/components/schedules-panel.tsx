@@ -36,9 +36,9 @@ export function SchedulesPanel({ api, bot, onClose, children }: { api: ApiClient
     } catch (cause) { setError(message(cause)); }
     finally { setPending(undefined); }
   }
-  return <aside aria-label="Schedules" className="absolute inset-y-0 right-0 z-10 flex w-full max-w-80 shrink-0 flex-col border-l bg-background shadow-xl overflow-y-auto lg:static lg:shadow-none">
-    <div className="relative flex shrink-0 flex-col items-center px-5 pt-2 pb-6">
-      <Button aria-label="Close schedules" size="icon-lg" className="absolute top-2 right-2 z-10 rounded-full" variant="ghost" onClick={onClose}><XIcon /></Button>
+  return <aside aria-label="Schedules" className="fixed inset-0 z-30 flex w-full shrink-0 flex-col overflow-y-auto bg-background pb-[env(safe-area-inset-bottom)] max-md:motion-safe:animate-[show-details_180ms_ease-out] md:absolute md:left-auto md:max-w-80 md:border-l md:border-border/50 md:shadow-xl lg:static lg:shadow-none">
+    <div className="relative flex shrink-0 flex-col items-center px-5 pt-10 pb-6">
+      <Button aria-label="Close schedules" size="icon-lg" autoFocus className="absolute top-3 right-3 z-10 size-11 rounded-full" variant="ghost" onClick={onClose}><XIcon /></Button>
       <BotPortrait><BotAvatar avatar={bot.avatar ?? defaultAvatar} size={88} /></BotPortrait>
       <p className="max-w-full truncate text-lg font-semibold tracking-tight">{bot.name}</p>
     </div>

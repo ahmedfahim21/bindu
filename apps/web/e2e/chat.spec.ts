@@ -30,6 +30,11 @@ async function send(page: Page, prompt: string) {
   await page.getByRole("button", { name: "Send message" }).click();
 }
 
+async function editBot(page: Page, name: string) {
+  await page.getByRole("link", { name: new RegExp(name) }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit bot" }).click();
+}
+
 test("streams and reconnects without duplicates; persists by bot and account", async ({ page, browser, request }) => {
   await signIn(page);
   const name = "Reader";
@@ -92,6 +97,21 @@ test("switching bots keeps navigation mounted across clicks and browser history"
   await expect(nav.getByRole("link", { name: /North/ })).toHaveAttribute("aria-current", "page");
   expect(await canvas.evaluate((element) => element.isConnected)).toBe(true);
   expect(requests).toEqual([]);
+
+  // Editing another row must leave this bot's conversation and draft in place.
+  const draft = page.getByRole("textbox", { name: "Message" });
+  await draft.fill("For North");
+  await editBot(page, "South");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("South");
+  await page.getByLabel("Name", { exact: true }).fill("South pole");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  const renamed = nav.getByRole("link", { name: "South pole" });
+  await expect(renamed).toBeVisible();
+  await expect(page).toHaveURL(north);
+  await expect(draft).toHaveValue("For North");
+  await renamed.press("Shift+F10");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("South pole");
+  await page.keyboard.press("Escape");
 });
 
 test("renders Markdown in assistant replies after streaming and reload", async ({ page }) => {
@@ -274,7 +294,7 @@ test("long chat bubbles stay separated and the hidden transcript scrollbar still
   }
 
   await checkBubbleLayout(0.72, 544);
-  await page.getByRole("button", { name: "Bot settings" }).click();
+  await editBot(page, "Transcript assistant");
   const settings = page.getByRole("dialog");
   await settings.getByRole("radio", { name: "Orange", exact: true }).click();
   await settings.getByRole("button", { name: "Save settings" }).click();
@@ -285,8 +305,19 @@ test("long chat bubbles stay separated and the hidden transcript scrollbar still
   await expect(followUp).toHaveCSS("background-color", orangeTint);
   await expect(reply).toHaveCSS("background-color", replyColor);
   await page.setViewportSize({ width: 1420, height: 760 });
-  await page.getByRole("button", { name: "Schedules for Transcript assistant" }).click();
+  const title = page.getByRole("button", { name: "Schedules for Transcript assistant" });
+  async function checkFloatingTitle() {
+    const box = (await title.boundingBox())!;
+    const log = (await transcript.boundingBox())!;
+    expect(box.x + box.width / 2).toBeCloseTo(log.x + log.width / 2, 0);
+    expect(box.y).toBeGreaterThanOrEqual(log.y);
+    expect(box.y + box.height).toBeLessThan(log.y + 80);
+  }
+  await expect(page.getByRole("button", { name: "Bot settings" })).toHaveCount(0);
+  await checkFloatingTitle();
+  await title.click();
   await expect(page.getByRole("complementary", { name: "Schedules" }).getByText("No schedules")).toBeVisible();
+  await checkFloatingTitle();
   await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight; });
 
   async function checkPaletteContrast() {
@@ -450,7 +481,7 @@ test("animated avatar materials, persistence, pointer gaze and run states", asyn
   await nav.getByRole("link",{name:new RegExp(name)}).click();
   await expect(page.getByRole("heading",{name,exact:true})).toBeVisible();
   await capture(page,"avatar-picker.png");
-  await page.getByRole("button",{name:"Bot settings"}).click();
+  await editBot(page, name);
   await expect(dialog.getByRole("radio",{name:"Cat",exact:true})).toBeChecked();
   await expect(dialog.getByRole("radio",{name:"Pink",exact:true})).toBeChecked();
   await expect(dialog.getByRole("radio",{name:"Fluffy",exact:true})).toBeChecked();
@@ -534,6 +565,18 @@ test.describe("mobile navigation", () => {
     });
     await swipe(70, 300, 5, 140);
     await expect(nav).toBeHidden();
+    const details = page.getByRole("complementary", { name: "Schedules" });
+    await swipe(310, 300, -190, 0);
+    await expect(details).toBeVisible();
+    expect(await details.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+    await expect(draft).toBeHidden();
+    await swipe(40, 300, 200, 5);
+    await expect(details).toBeHidden();
+    await expect(nav).toBeHidden();
+    await expect(draft).toHaveValue("Unsent draft");
+    await page.getByRole("button", { name: "Schedules for Pocket assistant" }).tap();
+    await details.getByRole("button", { name: "Close schedules" }).tap();
+    await expect(draft).toHaveValue("Unsent draft");
     await swipe(40, 300, 200, 5);
     await expect(nav).toBeVisible();
     await expect(page.locator("body")).toHaveAttribute("data-vibrated", "true");
@@ -541,6 +584,17 @@ test.describe("mobile navigation", () => {
     expect((await nav.boundingBox())?.width).toBe(390);
     await expect(draft).toBeHidden();
     await capture(page, "mobile-bots.png");
+    const pocket = nav.getByRole("link", { name: /Pocket assistant/ });
+    await pocket.scrollIntoViewIfNeeded();
+    const row = (await pocket.boundingBox())!;
+    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: row.x + 80, y: row.y + 20 }] });
+    const edit = page.getByRole("menuitem", { name: "Edit bot" });
+    await expect(edit).toBeVisible();
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await edit.tap();
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Pocket assistant");
+    await page.keyboard.press("Escape");
+    await expect(nav).toBeVisible();
     const search = nav.getByRole("searchbox");
     const profile = nav.getByRole("button", { name: "Profile" });
     const add = nav.getByRole("button", { name: "New bot" });

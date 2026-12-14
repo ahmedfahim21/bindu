@@ -1,7 +1,7 @@
 "use client";
 /** A durable run ID is created before subscription. Navigating away never cancels the run. */
 import { Dictation } from "./dictation";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { ArrowUp, Mic, Check, Paperclip, X, LoaderCircle, Monitor, ShieldCheck, Square } from "lucide-react";
 import { type ApiClient, botPath, post, runPath, message, ApiError } from "@/lib/api";
 import type { Approval, Bot, BotScreen, Run, UserQuestion, QuestionAnswer } from "@/lib/contracts";
@@ -20,7 +20,7 @@ import { Textarea } from "./ui/textarea";
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "./ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "./ai-elements/message";
 
-export function Chat({ api, bot, fixture, showDetails, onCloseDetails, onPreview }: { api: ApiClient; bot: Bot; fixture: boolean; showDetails: boolean; onCloseDetails: () => void; onPreview: (preview: string) => void }) {
+export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, onPreview }: { header: ReactNode; api: ApiClient; bot: Bot; fixture: boolean; showDetails: boolean; onCloseDetails: () => void; onPreview: (preview: string) => void }) {
   const [runs, setRuns] = useState<Run[]>();
   const [files, setFiles] = useState<File[]>([]);
   const picker = useRef<HTMLInputElement>(null);
@@ -110,16 +110,17 @@ export function Chat({ api, bot, fixture, showDetails, onCloseDetails, onPreview
   <section onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
     onDrop={event => {
       if (event.dataTransfer.files.length) { event.preventDefault(); attach(event.dataTransfer.files); }
-    }} aria-label={`Chat with ${bot.name}`} className="flex min-w-0 flex-1 flex-col">
+    }} aria-label={`Chat with ${bot.name}`} className={`relative flex min-w-0 flex-1 flex-col ${showDetails ? "max-md:invisible" : ""}`}>
+    {header}
     <Conversation className="min-h-0">
-      {runs?.length === 0 && !pending ? <ConversationEmptyState className="overflow-y-auto px-5">
+      {runs?.length === 0 && !pending ? <ConversationEmptyState className="overflow-y-auto px-5 pt-20">
         <div className="my-auto w-full max-w-lg">
           <BotPortrait><BotAvatar avatar={bot.avatar ?? defaultAvatar} size={104} /></BotPortrait>
           <h2 className="greeting pt-3">Say hello to {bot.name}</h2>
           <p className="mx-auto mt-3 max-w-sm text-pretty text-[15px] text-muted-foreground">Ask a question or schedule a task. Your bot can keep working after you close this tab.</p>
         </div>
       </ConversationEmptyState> :
-        <ConversationContent scrollClassName="overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" className="mx-auto w-full max-w-3xl gap-6 px-4 py-5" style={{ "--chat-avatar-color": (bot.avatar ?? defaultAvatar).color } as CSSProperties}>
+        <ConversationContent scrollClassName="overflow-auto scroll-pt-20 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" className="mx-auto w-full max-w-3xl gap-6 px-4 pt-20 pb-5" style={{ "--chat-avatar-color": (bot.avatar ?? defaultAvatar).color } as CSSProperties}>
           {runs === undefined && !error && <p className="chat-loading text-center text-sm text-muted-foreground">Loading conversation…</p>}
           {runs?.map((run) => <RunCard key={run.id} api={api} bot={bot} run={run} onImage={setPreview} />)}
           {pending && <ThinkingIndicator bot={bot} state="thinking" label="Thinking…" />}
@@ -167,7 +168,7 @@ export function Chat({ api, bot, fixture, showDetails, onCloseDetails, onPreview
     </DialogContent>
   </Dialog>}
   {showDetails && <SchedulesPanel api={api} bot={bot} onClose={onCloseDetails}>
-    <div className="border-t px-4 py-4">
+    <div className="px-5 py-4">
       <h2 className="mb-2 text-sm font-semibold">Screen</h2>
       <Button className="w-full justify-start" variant="outline" onClick={() => setScreenOpen(true)}><Monitor /> See bot’s screen</Button>
     </div>

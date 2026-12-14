@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link, { type LinkProps } from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarClock, Menu, Search, Plus, Settings2, LogOut, ChartColumn } from "lucide-react";
+import { Menu, Search, Plus, Pencil, LogOut, ChartColumn } from "lucide-react";
 import { createApi, botPath, post, patch, message } from "@/lib/api";
 import type { Bot } from "@/lib/contracts";
 import type { Account, ClientAuth } from "@/lib/supabase/gate";
@@ -11,6 +11,7 @@ import { signOut } from "@/app/auth/actions";
 import { BinduMark, BotPortrait } from "./bindu-art";
 import { AvatarPicker, BotAvatar, suggestedAvatar } from "./bot-avatar";
 import { defaultAvatar, type BotAvatar as ChosenAvatar } from "@bindu/contracts/avatar";
+import { ContextMenu } from "radix-ui";
 import { useSwipeable } from "react-swipeable";
 import { useWebHaptics } from "web-haptics/react";
 import { ConnectionPanel } from "./connection-panel";
@@ -28,11 +29,13 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
   const api = useMemo(() => createApi(clientAuth), [clientAuth]);
   const [bots, setBots] = useState<Bot[]>();
   const [error, setError] = useState<string>();
-  const [modal, setModal] = useState<"new" | "edit" | null>(null);
+  const [modal, setModal] = useState<"new" | Bot | null>(null);
   const [usageOpen, setUsageOpen] = useState(false);
-  const [schedules, setSchedules] = useState(false);
   const pathname = usePathname();
-  const [sidebar, setSidebar] = useState(pathname === "/");
+  const [panel, setPanel] = useState<"bots" | "details" | null>(pathname === "/" ? "bots" : null);
+  const sidebar = panel === "bots";
+  const schedules = panel === "details";
+  const titleButton = useRef<HTMLButtonElement>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const active = pathname === "/" ? bots?.[0] : bots?.find((bot) => botPath(bot.id) === pathname);
   const [query, setQuery] = useState("");
@@ -43,19 +46,29 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
 
   function showBots(open: boolean) {
     void trigger("selection");
-    setSidebar(open);
+    setPanel(open ? "bots" : null);
     setQuery("");
     setSearchOpen(false);
-    if (open) setSchedules(false);
+  }
+
+  function showDetails(open: boolean) {
+    void trigger("selection");
+    setPanel(open ? "details" : null);
+    if (!open) requestAnimationFrame(() => titleButton.current?.focus({ preventScroll: true }));
   }
   const swipe = useSwipeable({
     delta: 60,
     swipeDuration: 700,
     onSwiped: ({ dir, absX, absY, event }) => {
       if (!window.matchMedia("(width < 48rem)").matches || absX < absY * 2) return;
-      if (event.target instanceof Element && event.target.closest("input, textarea, pre, table, [role=dialog]")) return;
-      if (dir === "Right" && !sidebar) showBots(true);
-      if (dir === "Left" && sidebar && active) showBots(false);
+      if (event.target instanceof Element && event.target.closest("input, textarea, pre, table, [role=dialog], [role=menu]")) return;
+      if (dir === "Right") {
+        if (schedules) showDetails(false);
+        else if (!sidebar) showBots(true);
+      } else if (dir === "Left" && active) {
+        if (sidebar) showBots(false);
+        else if (!schedules) showDetails(true);
+      }
     },
   });
 
@@ -87,8 +100,8 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
   }, [api]);
 
   async function save(name: string, instructions: string, avatar: ChosenAvatar) {
-    if (modal === "edit" && active) {
-      const updated = await api.json<Bot>(botPath(active.id), patch({ name, instructions, avatar }));
+    if (modal && modal !== "new") {
+      const updated = await api.json<Bot>(botPath(modal.id), patch({ name, instructions, avatar }));
       setBots((previous) => previous?.map((bot) => bot.id === updated.id ? updated : bot));
     } else {
       const created = await api.json<Bot>("/bots", post({ name, instructions, avatar }));
@@ -139,8 +152,23 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
     </label>
   );
 
+  const header = (
+    <header className="chat-header absolute inset-x-0 top-0 z-10 grid items-center px-3 sm:px-5">
+      <Button variant="ghost" aria-label="Open navigation" size="icon-lg" className="size-11 rounded-full md:hidden" onClick={() => showBots(true)}><Menu /></Button>
+      {active && <h1 aria-label={active.name} className="col-start-2 min-w-0">
+        <button ref={titleButton} aria-expanded={schedules} aria-label={`Schedules for ${active.name}`} title="Schedules and screen"
+          className="bot-title flex h-11 max-w-full items-center gap-1.5 rounded-full pl-2 pr-4 text-[15px] font-semibold tracking-tight"
+          onClick={() => showDetails(!schedules)}>
+          <BotAvatar avatar={active.avatar ?? defaultAvatar} size={30} followPointer={false} />
+          <span className="truncate">{active.name}</span>
+        </button>
+      </h1>}
+      <ThemeToggle className="col-start-3 justify-self-end rounded-full" />
+    </header>
+  );
+
   return <div {...swipe} className="bot-shell flex h-dvh overflow-hidden max-md:touch-pan-y max-md:touch-pinch-zoom">
-    <nav aria-label="Bots" className={cn("max-md:fixed max-md:inset-0 max-md:z-30 max-md:motion-safe:animate-[show-bots_180ms_ease-out] flex w-full shrink-0 flex-col bg-sidebar text-sidebar-foreground md:w-64 md:border-r lg:w-72 xl:w-[19rem]", !sidebar && "max-md:hidden")}>
+    <nav aria-label="Bots" className={cn("max-md:fixed max-md:inset-0 max-md:z-30 max-md:motion-safe:animate-[show-bots_180ms_ease-out] flex w-full shrink-0 flex-col bg-sidebar text-sidebar-foreground md:w-64 lg:w-72 xl:w-[19rem]", !sidebar && "max-md:hidden")}>
       <div className="flex shrink-0 items-center justify-between gap-2 p-3 md:py-4 md:pl-5">
         {profile(true)}
         <Link {...shellLink("/")} className="bindu-wordmark flex items-center gap-2 max-md:mr-auto"><BinduMark />Bindu</Link>
@@ -155,13 +183,33 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
       </div>
       {searchOpen && <div className="hidden px-3 pb-2 md:flex">{search}</div>}
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2.5 pt-1 [scrollbar-width:thin]">
-        {filtered?.map((bot) => <Link key={bot.id} {...shellLink(botPath(bot.id))} aria-current={bot.id === active?.id ? "page" : undefined} className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-2xl px-2.5 py-2.5 hover:bg-sidebar-accent/65 aria-[current=page]:bg-sidebar-accent focus-visible:-outline-offset-2">
-          <BotAvatar avatar={bot.avatar ?? defaultAvatar} size={48} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] font-semibold tracking-tight">{bot.name}</span>
-            {previews[bot.id] && <span className="block truncate text-sm text-muted-foreground">{previews[bot.id]}</span>}
-          </span>
-        </Link>)}
+        {filtered?.map((bot) => (
+          <ContextMenu.Root key={bot.id}>
+            <ContextMenu.Trigger asChild>
+              <Link {...shellLink(botPath(bot.id))} aria-current={bot.id === active?.id ? "page" : undefined}
+                aria-keyshortcuts="Shift+F10" onKeyDown={(event) => {
+                  if (event.shiftKey && event.key === "F10") {
+                    event.preventDefault();
+                    setModal(bot);
+                  }
+                }}
+                className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-2xl px-2.5 py-2.5 select-none hover:bg-sidebar-accent/65 data-[state=open]:bg-sidebar-accent aria-[current=page]:bg-sidebar-accent focus-visible:-outline-offset-2">
+                <BotAvatar avatar={bot.avatar ?? defaultAvatar} size={48} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold tracking-tight">{bot.name}</span>
+                  {previews[bot.id] && <span className="block truncate text-sm text-muted-foreground">{previews[bot.id]}</span>}
+                </span>
+              </Link>
+            </ContextMenu.Trigger>
+            <ContextMenu.Portal>
+              <ContextMenu.Content className="z-50 min-w-40 rounded-2xl border bg-popover p-1 text-popover-foreground shadow-lg" collisionPadding={8}>
+                <ContextMenu.Item className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-3 text-sm outline-none data-highlighted:bg-accent" onSelect={() => setModal(bot)}>
+                  <Pencil className="size-4" /> Edit bot
+                </ContextMenu.Item>
+              </ContextMenu.Content>
+            </ContextMenu.Portal>
+          </ContextMenu.Root>
+        ))}
         {error && <p role="alert" className="p-3 text-sm text-destructive md:hidden">{error}</p>}
         {bots && bots.length > 0 && !filtered?.length && <p role="status" className="p-3 text-sm text-muted-foreground">No matching bots</p>}
         {bots?.length === 0 && <div className="mx-auto my-auto px-6 text-center md:hidden">
@@ -171,33 +219,18 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
         </div>}
         <div aria-hidden className="landscape mx-auto mt-auto w-full max-w-80 shrink-0" />
       </div>
-      <div className="flex items-center gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:mx-3 md:border-t md:px-0">
+      <div className="flex items-center gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:mx-3 md:px-0">
         <div className="flex min-w-0 flex-1 md:hidden">{search}</div>
         {profile(false)}
         <ConnectionPanel api={api} fixture={clientAuth.mode === "fixture"} />
       </div>
     </nav>
     <section className={cn("flex min-w-0 flex-1 flex-col", sidebar && "max-md:invisible")}>
-      <header className="flex h-16 shrink-0 items-center gap-1 px-2 md:h-[72px] md:px-5">
-        <Button variant="ghost" aria-label="Open navigation" size="icon-lg" className="size-11 rounded-full md:hidden" onClick={() => showBots(true)}><Menu /></Button>
-        {active && <>
-          <button aria-expanded={schedules} aria-label={`Schedules for ${active.name}`} title="Schedules and screen"
-            className="flex min-w-0 items-center gap-1.5 rounded-full py-1 pr-1 pl-1 sm:gap-2 sm:pr-3 hover:bg-muted aria-expanded:bg-muted"
-            onClick={() => setSchedules((open) => !open)}>
-            <BotAvatar avatar={active.avatar ?? defaultAvatar} size={36} followPointer={false} />
-            <h1 className="truncate text-[15px] font-semibold tracking-tight sm:text-base">{active.name}</h1>
-            <CalendarClock className="size-4 shrink-0 text-muted-foreground max-[380px]:hidden" />
-          </button>
-          <Button aria-label="Bot settings" title="Bot settings" variant="ghost" size="icon-lg" className="size-11 rounded-full sm:size-9" onClick={() => setModal("edit")}>
-            <Settings2 className="size-[18px]" />
-          </Button>
-        </>}
-        <ThemeToggle className="ml-auto" />
-      </header>
       {error ? <p role="alert" className="px-5 py-3 text-sm text-destructive">{error}</p> : null}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {active ? <Chat key={active.id} api={api} bot={active} fixture={clientAuth.mode === "fixture"} showDetails={schedules} onCloseDetails={() => setSchedules(false)} onPreview={(preview) => setPreviews((previous) => ({ ...previous, [active.id]: preview }))} /> :
-          <main className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto p-6 text-center">
+        {active ? <Chat header={header} key={active.id} api={api} bot={active} fixture={clientAuth.mode === "fixture"} showDetails={schedules} onCloseDetails={() => showDetails(false)} onPreview={(preview) => setPreviews((previous) => ({ ...previous, [active.id]: preview }))} /> :
+          <main className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto px-6 py-20 text-center">
+            {header}
             <BotPortrait><BotAvatar avatar={suggestedAvatar(0)} size={104} /></BotPortrait>
             {bots === undefined ? <p className="text-sm text-muted-foreground">{error ? "Could not open Bindu." : "Loading your bots…"}</p> : pathname !== "/" ? <><h2 className="font-semibold">Bot not found</h2><Link {...shellLink("/")} className="text-sm underline">Return to your bots</Link></> :
               <div><h2 className="greeting">Create your first bot</h2>
@@ -209,7 +242,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
       </div>
     </section>
     {usageOpen && <UsageDialog api={api} onClose={() => setUsageOpen(false)} />}
-    {modal && <BotForm key={modal === "edit" ? active?.id : modal} existing={modal === "edit" ? active : undefined} botCount={bots?.length ?? 0} onSave={save} onClose={() => setModal(null)} />}
+    {modal && <BotForm key={modal === "new" ? modal : modal.id} existing={modal === "new" ? undefined : modal} botCount={bots?.length ?? 0} onSave={save} onClose={() => setModal(null)} />}
   </div>;
 }
 

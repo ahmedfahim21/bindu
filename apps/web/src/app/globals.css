@@ -189,6 +189,30 @@
   from { transform: translateX(-100%); }
 }
 
+@keyframes show-details {
+  from { transform: translateX(100%); }
+}
+
+/* A symmetric gutter keeps the title on the conversation's centerline. */
+.chat-header {
+  --gutter: 3.25rem;
+  pointer-events: none;
+  grid-template-columns: minmax(var(--gutter), 1fr) minmax(0, max-content) minmax(var(--gutter), 1fr);
+  padding-block: 0.75rem 1.25rem;
+  background: linear-gradient(var(--paper), color-mix(in srgb, var(--paper) 80%, transparent) 42%, transparent);
+}
+
+@media (width >= 48rem) {
+  .chat-header { --gutter: 6rem; }
+}
+
+.chat-header button { pointer-events: auto; }
+.bot-title {
+  background: var(--card);
+  box-shadow: 0 2px 5px var(--shade), 0 5px 22px var(--shade), 0 0 0 1px color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.bot-title:hover { background: var(--bubble); }
+
 @keyframes show-apps {
   from { transform: translateY(100%); }
 }
