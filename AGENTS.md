@@ -14,5 +14,7 @@ Use the development email/password form with the pre-created user from `BINDU_DE
 
 - Commit each suitable, verified piece of work. Use a single imperative subject in sentence case after the type prefix, for example `feat: Add schedule pause and resume` or `fix: Preserve chat events on reconnect`.
 - Use a branch for a reviewable change and separate worktrees for subagents whose work overlaps in time. Use PRs when a change needs review or integration. Keep unrelated edits out of the commit and PR.
-- Write PR bodies as short bullets with one change per bullet. Include the checks you ran and their results. Add media when it helps review the affected behavior.
+- Write the PR title and description for someone who has never seen the project or the discussion. Name the overall change in the title. Open with who it helps, what problem it solves, and what they can do now.
+- Summarize the full branch against its base in plain language. Skip the iteration history, internal design names, and diff-style diagrams. When updating a PR, reread the full change before rewriting the title and body.
+- Use short bullets for distinct changes. Include the checks you ran and their results. Add media when it helps review the affected behavior.
 - Attach screenshots or recordings with `gh pr create --body-file <file> --attach <media>` or `gh pr edit <number> --attach <media>`. Use descriptive alt text for screenshots. Verify that the uploaded media renders in the PR. See [GitHub CLI attachment documentation](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli).
