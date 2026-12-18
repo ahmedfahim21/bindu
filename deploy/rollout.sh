@@ -5,6 +5,8 @@ target=$1
 shift
 previous=$(git rev-parse HEAD)
 config=/run/bindu/deploy.env
+backup=
+unset BINDU_VAPID_PRIVATE_KEY
 test "$target" = "$(git rev-parse FETCH_HEAD)"
 test -z "$(git status --porcelain)"
 test "$(id -u)" = 0
@@ -34,6 +36,7 @@ rollback() {
   trap - EXIT
   echo "Deployment failed. Restoring $previous." >&2
   git checkout --detach "$previous"
+  if [[ -n "$backup" ]]; then mv "$backup" "$config"; fi
   for service in api web; do
     docker tag "bindu-$service:previous" "bindu-$service:latest"
   done
@@ -44,6 +47,14 @@ rollback() {
 
 trap rollback EXIT
 git checkout --detach "$target"
+# A changed renderer can introduce new secrets even when the host has a cached environment.
+if ! git diff --quiet "$previous" "$target" -- deploy/prepare-env.py; then
+  snapshot=$(mktemp "$config.XXXXXX")
+  cp "$config" "$snapshot"
+  backup=$snapshot
+  python3 deploy/prepare-env.py "$@"
+  test "$(stat -c %a "$config")" = 600
+fi
 # Only skip the API build when the shared workspace and dependency manifests are unchanged.
 if git diff --quiet "$previous" "$target" -- . ':(exclude)apps/web/**' ':(exclude)docs/**' ':(exclude)README.md' ':(exclude).github/**' &&
    git diff --quiet "$previous" "$target" -- apps/web/package.json; then
@@ -53,4 +64,5 @@ else
 fi
 smoke
 trap - EXIT
+if [[ -n "$backup" ]]; then rm -f "$backup"; fi
 echo "Deployed $target (previously $previous)."
