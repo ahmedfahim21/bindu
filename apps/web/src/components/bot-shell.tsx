@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link, { type LinkProps } from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Search, Plus, Pencil, LogOut, ChartColumn } from "lucide-react";
+import { Menu, Search, Plus, Pencil, LogOut, Settings } from "lucide-react";
 import { createApi, botPath, post, patch, message } from "@/lib/api";
 import type { Bot } from "@/lib/contracts";
 import type { Account, ClientAuth } from "@/lib/supabase/gate";
@@ -15,7 +15,8 @@ import { ContextMenu } from "radix-ui";
 import { useSwipeable } from "react-swipeable";
 import { useWebHaptics } from "web-haptics/react";
 import { ConnectionPanel } from "./connection-panel";
-import { UsageDialog } from "./usage-dialog";
+import { disablePush, prepareApp } from "./notifications";
+import { SettingsDialog } from "./settings-dialog";
 import { Chat } from "./chat";
 import { ThemeToggle } from "./theme-toggle";
 import { Button } from "./ui/button";
@@ -30,7 +31,11 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
   const [bots, setBots] = useState<Bot[]>();
   const [error, setError] = useState<string>();
   const [modal, setModal] = useState<"new" | Bot | null>(null);
-  const [usageOpen, setUsageOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    // Push is optional. Keep chat available if service workers are disabled.
+    void prepareApp(api).catch(() => {});
+  }, [api]);
   const pathname = usePathname();
   const atBotList = pathname === "/bots";
   const [panel, setPanel] = useState<"bots" | "details" | null>(atBotList ? "bots" : null);
@@ -128,9 +133,9 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
           <div className="text-muted-foreground">{account.label}</div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="min-h-11" onSelect={() => setUsageOpen(true)}><ChartColumn /> Usage</DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11" onSelect={() => setSettingsOpen(true)}><Settings /> Settings</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="min-h-11" onSelect={() => void signOut()}><LogOut /> Sign out</DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11" onSelect={() => void disablePush(api).catch(() => {}).then(() => signOut())}><LogOut /> Sign out</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -241,7 +246,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
           </main>}
       </div>
     </section>
-    {usageOpen && <UsageDialog api={api} onClose={() => setUsageOpen(false)} />}
+    {settingsOpen && <SettingsDialog api={api} onClose={() => setSettingsOpen(false)} />}
     {modal && <BotForm key={modal === "new" ? modal : modal.id} existing={modal === "new" ? undefined : modal} botCount={bots?.length ?? 0} onSave={save} onClose={() => setModal(null)} />}
   </div>;
 }

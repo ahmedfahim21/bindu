@@ -22,6 +22,7 @@ import { Conversation, ConversationContent, ConversationEmptyState, Conversation
 import { Message, MessageContent, MessageResponse } from "./ai-elements/message";
 
 export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, onPreview }: { header: ReactNode; api: ApiClient; bot: Bot; fixture: boolean; showDetails: boolean; onCloseDetails: () => void; onPreview: (preview: string) => void }) {
+  const chat = useRef<HTMLElement>(null);
   const [runs, setRuns] = useState<Run[]>();
   const [files, setFiles] = useState<File[]>([]);
   const picker = useRef<HTMLInputElement>(null);
@@ -60,7 +61,11 @@ export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, o
       if (inFlight) return;
       inFlight = true;
       try {
-        const rows = await api.json<Run[]>(path, { signal: controller.signal });
+        const visible = document.visibilityState === "visible" && document.hasFocus()
+          && chat.current && getComputedStyle(chat.current).visibility === "visible";
+        const rows = await api.json<Run[]>(path, {
+          signal: controller.signal, headers: visible ? { "X-Bindu-Visible": "1" } : {},
+        });
         if (!controller.signal.aborted) setRuns((existing) => {
           // A response started before POST may omit the newly acknowledged run.
           const byId = new Map((existing ?? []).map((run) => [run.id, run]));
@@ -108,7 +113,7 @@ export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, o
     finally { setPending(false); promptRef.current?.focus(); }
   }
   return <>
-  <section onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
+  <section ref={chat} onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
     onDrop={event => {
       if (event.dataTransfer.files.length) { event.preventDefault(); attach(event.dataTransfer.files); }
     }} aria-label={`Chat with ${bot.name}`} className={`relative flex min-w-0 flex-1 flex-col ${showDetails ? "max-md:invisible" : ""}`}>

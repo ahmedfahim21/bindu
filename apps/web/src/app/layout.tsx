@@ -5,7 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Bindu",
   description: "Your personal assistant that keeps working.",
-  icons: { icon: { url: "/bindu.svg", type: "image/svg+xml", sizes: "any" } },
+  icons: { apple: "/bindu-apple.png", icon: { url: "/bindu.svg", type: "image/svg+xml", sizes: "any" } },
 };
 export default function RootLayout({ children }: { children: ReactNode }) {
   return <html lang="en" data-style="doodle" className="h-full antialiased" suppressHydrationWarning>
