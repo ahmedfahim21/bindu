@@ -1,8 +1,8 @@
-/* Hallmark · macrostructure: Narrative Workflow · tone: playful · anchor hue: blue
+/* Hallmark · macrostructure: Bento Grid · tone: playful · anchor hue: blue
  * Hallmark · pre-emit critique: P5 H4 E4 S5 R4 V5
- * Custom Doodle · warm paper and pencil · paper oklch(98.9% 0.011 92) · accent oklch(50% 0.213 264)
+ * Hum adapted to Doodle · warm paper and pencil · paper oklch(98.9% 0.011 92) · accent oklch(50% 0.213 264)
  * Fraunces + DM Sans · Meadow N1b/Ft5
- * Introduce personal bots through examples before sign-in.
+ * Everyday users trying Bindu · E5 illustrated meadow · playful, direct copy.
  */
 .bindu-home {
   background: var(--color-page);
@@ -23,6 +23,8 @@
   line-height: 1.02;
   font-style: normal;
   text-wrap: balance;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .bindu-home h1 { font-size: var(--text-hero); line-height: .98; }
 .bindu-home h2, .home-close p { font-size: var(--text-title); }
@@ -351,7 +353,7 @@
   .home-nav { min-height: clamp(4rem, 9svh, 5rem); }
   .meadow-lead {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0,1fr));
     align-items: center;
     justify-items: center;
     row-gap: clamp(.875rem, 4svh, 2.5rem);
@@ -376,7 +378,8 @@
   .day-part button span { width: 3em; }
 }
 @media (max-width: 23rem) {
-  .home-actions { gap: .4rem; }
+  .home-actions { gap: var(--space-sm); }
+  .home-start { padding-inline: var(--space-sm); }
   .home-brand { font-size: 1.4rem; }
   .home-exchange p { max-width: 100%; }
   .exchange-top { gap: .35rem; }
