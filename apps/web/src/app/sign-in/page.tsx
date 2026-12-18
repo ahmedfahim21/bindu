@@ -9,12 +9,12 @@ import { connection } from "next/server";
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   await connection();
   const session = await currentAccount();
-  if (session) redirect("/");
+  if (session) redirect("/bots");
   const { error } = await searchParams;
   const mode = authMode();
   return <SignIn
     mode={mode}
     passwordTestEnabled={mode === "oauth" && !!passwordTestAccount(process.env.BINDU_PASSWORD_TEST_ACCOUNT)}
-    notice={error ? "Sign-in did not finish." : undefined}
+    notice={error === "google" ? "Sign-in did not finish." : undefined}
   />;
 }

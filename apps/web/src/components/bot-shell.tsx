@@ -32,12 +32,13 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
   const [modal, setModal] = useState<"new" | Bot | null>(null);
   const [usageOpen, setUsageOpen] = useState(false);
   const pathname = usePathname();
-  const [panel, setPanel] = useState<"bots" | "details" | null>(pathname === "/" ? "bots" : null);
+  const atBotList = pathname === "/bots";
+  const [panel, setPanel] = useState<"bots" | "details" | null>(atBotList ? "bots" : null);
   const sidebar = panel === "bots";
   const schedules = panel === "details";
   const titleButton = useRef<HTMLButtonElement>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
-  const active = pathname === "/" ? bots?.[0] : bots?.find((bot) => botPath(bot.id) === pathname);
+  const active = atBotList ? bots?.[0] : bots?.find((bot) => botPath(bot.id) === pathname);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const searchButton = useRef<HTMLButtonElement>(null);
@@ -75,7 +76,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
   // Both routes share this authenticated shell. Next syncs usePathname with native
   // history, including Back and Forward, without replacing the bot list.
   function navigate(path: string) {
-    showBots(path === "/");
+    showBots(path === "/bots");
     if (pathname !== path) window.history.pushState(null, "", path);
   }
 
@@ -231,7 +232,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
           <main className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto px-6 py-20 text-center">
             {header}
             <EmptyInboxArt />
-            {bots === undefined ? <p className="text-sm text-muted-foreground">{error ? "Could not open Bindu." : "Loading your bots…"}</p> : pathname !== "/" ? <><h2 className="font-semibold">Bot not found</h2><Link {...shellLink("/")} className="text-sm underline">Return to your bots</Link></> :
+            {bots === undefined ? <p className="text-sm text-muted-foreground">{error ? "Could not open Bindu." : "Loading your bots…"}</p> : !atBotList ? <><h2 className="font-semibold">Bot not found</h2><Link {...shellLink("/bots")} className="text-sm underline">Return to your bots</Link></> :
               <div><h2 className="greeting">Create your first bot</h2>
                 <p className="mt-3 max-w-sm text-muted-foreground">Give it a name and a job. It can keep working even when you close this tab.</p>
                 <Button className="mt-6 h-11 rounded-full px-5" onClick={() => setModal("new")}><Plus /> Get started</Button>

@@ -10,8 +10,8 @@ export async function GET(request: Request) {
     try {
       const supabase = await createClient();
       const { error } = await supabase.auth.exchangeCodeForSession(code);
-      if (!error) return NextResponse.redirect(new URL("/", origin));
+      if (!error) return NextResponse.redirect(new URL("/bots", origin));
     } catch { /* Do not expose provider details. */ }
   }
-  return NextResponse.redirect(new URL("/?error=google", origin));
+  return NextResponse.redirect(new URL("/sign-in?error=google", origin));
 }

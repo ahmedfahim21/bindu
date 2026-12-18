@@ -1,10 +1,9 @@
 /** The public tour is usable before login and never starts a real bot run. */
 import { expect, test } from "@playwright/test";
 
-test("home leads to sign-in and keeps authenticated visits in chat", async ({ page }) => {
+test("home stays public and Get started opens chat after sign-in", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("team of bots");
-  await expect(page.getByRole("navigation", { name: "Landing page previews" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/mittal-parth/bindu");
   await expect(page.locator('input[type="password"], input[type="email"]')).toHaveCount(0);
@@ -14,13 +13,24 @@ test("home leads to sign-in and keeps authenticated visits in chat", async ({ pa
   await page.getByRole("link", { name: "Back home" }).click();
   await page.getByRole("link", { name: "Get started" }).last().click();
   await expect(page.getByRole("button", { name: "Continue as Alice" })).toBeVisible();
-  await page.goto("/?error=google");
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Sign-in did not finish.");
   await page.getByRole("button", { name: "Continue as Alice" }).click();
   await expect(page.getByRole("navigation", { name: "Bots" })).toBeVisible();
-  await page.goto("/sign-in");
+  await expect(page).toHaveURL("/bots");
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("team of bots");
+  await page.getByRole("link", { name: "Get started" }).first().click();
+  await expect(page).toHaveURL("/bots");
   await expect(page.getByRole("navigation", { name: "Bots" })).toBeVisible();
-  await page.goto("/?design=meadow");
+});
+
+test("signed-out chat visits require sign-in and Google errors stay on the sign-in page", async ({ page }) => {
+  await page.goto("/bots");
+  await expect(page).toHaveURL("/sign-in");
+  await expect(page.getByRole("button", { name: "Continue as Alice" })).toBeVisible();
+  await page.goto("/sign-in?error=google");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Sign-in did not finish.");
+  await page.getByRole("link", { name: "Back home" }).click();
+  await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("team of bots");
 });
 
@@ -85,8 +95,7 @@ test("the Meadow hero fills the first phone screen and keeps the artwork clear o
 
 test("Meadow has working examples and mobile navigation", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/?design=meadow");
-  await expect(page.getByRole("navigation", { name: "Landing page previews" })).toHaveCount(0);
+  await page.goto("/");
   const sky = page.getByRole("button", { name: "Toggle night sky" });
   await sky.click();
   await expect(sky).toHaveAttribute("aria-pressed", "true");
@@ -195,7 +204,7 @@ test("mobile visitors can switch bots, hand a browser back and borrow prompts", 
 
 test("the illustrated bento leads to eight local app workflows", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/?design=meadow#features");
+  await page.goto("/#features");
   const features = page.getByRole("region", { name: "Bindu features" });
   await expect(features.locator("a, button")).toHaveCount(6);
   await features.getByRole("button", { name: /On a schedule/ }).click();

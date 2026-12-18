@@ -19,7 +19,7 @@ else
   [[ "$signin" != *'type="password"'* ]] || { echo 'Production displayed an unexpected password form' >&2; exit 1; }
 fi
 callback=$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{redirect_url}' "$origin/auth/callback")
-[[ "$callback" == "$origin/?error=google" ]] ||
+[[ "$callback" == "$origin/sign-in?error=google" ]] ||
   { echo 'OAuth callback without an authorization code did not fail closed' >&2; exit 1; }
 for path in /api/bindu/bots /api/bindu/browser/invalid /api/bindu/artifacts/invalid; do
   status=$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' "$origin$path")
