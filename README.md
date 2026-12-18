@@ -12,6 +12,7 @@ Bindu is an open source Grok Bot / Muse alternative built on [Rivet](https://riv
 - Connect Gmail, read inbox previews, and approve drafts before they’re created.
 - Watch a browser session, take control, and view screenshots or replays.
 - Reopen chat to see updates from runs that kept going in the background.
+- Install Bindu as a web app and turn on private notifications per device.
 
 ## Data flow
 
@@ -37,6 +38,16 @@ pnpm dev:fixture
 - Finished dictation counts toward the active bot’s weekly usage even if the draft is never sent. Convert provider-reported seconds to input equivalents using [Sarvam pay-as-you-go rates](https://docs.sarvam.ai/api/getting-started/pricing) of ₹0.50/minute and ₹13.50/million GLM 5.3 Flash input tokens, rounded up once per clip. Failed and degraded clips are free. Review these rates when pricing changes.
 - To check usage against Sarvam, export `SARVAM_API_KEY` and run `BINDU_USAGE_SMOKE=1 pnpm --filter @bindu/api exec vitest run src/runtime.test.ts -t "live usage"`. This uses temporary fixture accounts and makes a paid model call. It injects a failed receipt and recovery read to verify that the reply arrives and accounting recovers without a second model call.
 - Export the server-side `TAVILY_API_KEY` to enable [public web search](docs/web-search-options.md) for Sarvam bots.
+
+## Install and enable notifications
+
+Open Bindu over HTTPS or on localhost. Install it from the browser menu, or use **Share → Add to Home Screen** on iPhone or iPad (iOS 16.4 or later). On iOS, launch Bindu from the new icon before signing in. Choose **Profile → Notifications → Turn on notifications** and allow the prompt. Signing out removes this browser’s subscription. Other devices keep their own subscriptions.
+
+Alerts open the bot conversation and omit chat content. Bindu sends them for questions, approvals, scheduled results, replies and failed or interrupted tasks. A focused chat can suppress the alert during a short delay. When offline, reopening a conversation shows a reconnect page. Private conversations are never cached by the service worker.
+
+Fixture mode creates a local signing key under the Rivet storage directory. For other environments, set the API-only `BINDU_VAPID_PRIVATE_KEY` as described in the [deployment guide](deploy/README.md). Without it, chat and installation still work.
+
+To check end-to-end delivery locally, use `pnpm dev:fixture`, enable notifications, send `/approve Review this draft` and immediately switch away from the chat. Expect a generic approval alert. Open it to review the pending request, then turn notifications off. Keep the browser running when testing Chrome on macOS.
 
 ## Tech stack
 
