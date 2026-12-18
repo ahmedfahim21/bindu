@@ -5,6 +5,6 @@ import { redirect } from "next/navigation";
 export default async function BotAddress() {
   await connection();
   const session = await currentAccount();
-  if (!session) redirect("/");
+  if (!session) redirect("/sign-in");
   return <BotShell {...session} />;
 }
