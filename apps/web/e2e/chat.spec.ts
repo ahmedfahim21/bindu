@@ -676,10 +676,10 @@ test("attach, paste, drop and reopen private chat images", async ({page}) => {
   await expect(page.getByRole("dialog").getByRole("img",{name:"Attached image"})).toBeVisible();
 });
 
-test("profile opens rolling usage on desktop and mobile", async ({page}) => {
+test("profile settings show rolling usage on desktop and mobile", async ({page}) => {
   await signIn(page);
   await page.getByRole("button", {name:"Profile"}).click();
-  await page.getByRole("menuitem", {name:"Usage"}).click();
+  await page.getByRole("menuitem", {name:"Settings"}).click();
   await expect(page.getByText("No usage in the last 7 days.")).toBeVisible();
   await page.keyboard.press("Escape");
   const now = Date.now();
@@ -691,8 +691,12 @@ test("profile opens rolling usage on desktop and mobile", async ({page}) => {
   for (const width of [1280, 390]) {
     await page.setViewportSize({width, height:800});
     await page.getByRole("button", {name:"Profile"}).click();
-    await page.getByRole("menuitem", {name:"Usage"}).click();
-    const dialog = page.getByRole("dialog", {name:"Usage"});
+    await page.getByRole("menuitem", {name:"Settings"}).click();
+    const dialog = page.getByRole("dialog", {name:"Settings"});
+    await expect(dialog.getByRole("tab", { name: "Usage" })).toHaveAttribute("aria-selected", "true");
+    await dialog.getByRole("tab", { name: "Notifications" }).click();
+    await expect(dialog.getByText(/Get alerts when/)).toBeVisible();
+    await dialog.getByRole("tab", { name: "Usage" }).click();
     const progress = dialog.getByRole("progressbar", {name:"Weekly usage"});
     await expect(progress).toHaveAttribute("aria-valuenow", "25");
     await expect(progress).toHaveAttribute("aria-valuemax", "100");

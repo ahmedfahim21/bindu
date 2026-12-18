@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { Bell, BellOff } from "lucide-react";
 import { type ApiClient, post } from "@/lib/api";
 import { Button } from "./ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 
 async function registration() {
   await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
@@ -60,9 +59,8 @@ async function settings(api: ApiClient): Promise<Settings | string> {
 
 const blocked = "Notifications are blocked. Allow notifications for Bindu in your browser or device settings, then reopen this panel.";
 
-export function NotificationsDialog({ api, onClose }: { api: ApiClient; onClose(): void }) {
+export function NotificationsPanel({ api, busy, setBusy }: { api: ApiClient; busy: boolean; setBusy(value: boolean): void }) {
   const [state, setState] = useState<Settings | string>();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   useEffect(() => {
     let live = true;
@@ -100,23 +98,18 @@ export function NotificationsDialog({ api, onClose }: { api: ApiClient; onClose(
     }
   }
 
-  return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
-    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
-      <DialogHeader className="text-left">
-        <DialogTitle>Notifications</DialogTitle>
-        <DialogDescription>Get alerts when a bot needs your input, finishes a task or runs into a problem while you’re away.</DialogDescription>
-      </DialogHeader>
-      {typeof state === "object" ? <>
-        <div className="flex items-center gap-3 rounded-2xl bg-muted/60 p-4 text-sm">
-          {state.enabled ? <Bell className="size-5 shrink-0" /> : <BellOff className="size-5 shrink-0" />}
-          <div><p role="status" className="font-medium">{state.enabled ? "Enabled" : "Disabled"} on this device</p>
-            <p className="text-muted-foreground">Message content stays private.</p>
-          </div>
+  return <div className="grid gap-4">
+    <p className="text-sm text-muted-foreground">Get alerts when a bot needs your input, finishes a task or runs into a problem while you’re away.</p>
+    {typeof state === "object" ? <>
+      <div className="flex items-center gap-3 rounded-2xl bg-muted/60 p-4 text-sm">
+        {state.enabled ? <Bell className="size-5 shrink-0" /> : <BellOff className="size-5 shrink-0" />}
+        <div><p role="status" className="font-medium">{state.enabled ? "Enabled" : "Disabled"} on this device</p>
+          <p className="text-muted-foreground">Message content stays private.</p>
         </div>
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <Button className="h-11 rounded-full" disabled={busy} variant={state.enabled ? "outline" : "default"}
-          onClick={() => void toggle(state)}>{busy ? "Updating…" : state.enabled ? "Turn off notifications" : "Turn on notifications"}</Button>
-      </> : <p role="status" className="rounded-2xl bg-muted/60 p-4 text-sm">{state ?? "Checking this device…"}</p>}
-    </DialogContent>
-  </Dialog>;
+      </div>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <Button className="h-11 rounded-full" disabled={busy} variant={state.enabled ? "outline" : "default"}
+        onClick={() => void toggle(state)}>{busy ? "Updating…" : state.enabled ? "Turn off notifications" : "Turn on notifications"}</Button>
+    </> : <p role="status" className="rounded-2xl bg-muted/60 p-4 text-sm">{state ?? "Checking this device…"}</p>}
+  </div>;
 }

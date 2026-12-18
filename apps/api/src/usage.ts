@@ -4,7 +4,7 @@ import type { OwnerState, UsageReceipt } from "./state.js";
 
 const day = 86_400_000;
 const week = 7 * day;
-export const limitMessage = "You’ve used your weekly allowance. Open Profile → Usage to see when more becomes available.";
+export const limitMessage = "You’ve used your weekly allowance. Open Profile → Settings → Usage to see when more becomes available.";
 
 export function weeklyLimit(value = process.env.BINDU_WEEKLY_TOKEN_LIMIT ?? "4000000") {
   if (value === "unlimited") return null;

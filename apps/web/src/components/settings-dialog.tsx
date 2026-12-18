@@ -1,5 +1,8 @@
 "use client";
-/** A rolling snapshot of the account's model calls, including scheduled work. */
+/** Profile settings for account usage and device notifications. */
+import { Tabs } from "radix-ui";
+import { Bell, ChartColumn } from "lucide-react";
+import { NotificationsPanel } from "./notifications";
 import { useEffect, useState } from "react";
 import type { PlanPercent, PlanUsage } from "@bindu/contracts";
 import type { ApiClient } from "@/lib/api";
@@ -16,7 +19,28 @@ function recoveryTime(at: number, now: number) {
   return hours ? hours + "h" + (minutes % 60 ? " " + minutes % 60 + "m" : "") : minutes + "m";
 }
 
-export function UsageDialog({api, onClose}: {api: ApiClient; onClose(): void}) {
+export function SettingsDialog({api, onClose}: {api: ApiClient; onClose(): void}) {
+  const [busy, setBusy] = useState(false);
+  const tab = "flex h-10 items-center justify-center gap-1.5 rounded-full text-sm font-medium text-muted-foreground data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm";
+  return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+    <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl sm:max-w-md sm:p-6">
+      <DialogHeader className="text-left">
+        <DialogTitle>Settings</DialogTitle>
+        <DialogDescription className="sr-only">Review weekly usage and manage notifications on this device.</DialogDescription>
+      </DialogHeader>
+      <Tabs.Root defaultValue="usage" className="min-w-0 space-y-4">
+        <Tabs.List aria-label="Settings" className="grid grid-cols-2 rounded-full bg-muted p-1">
+          <Tabs.Trigger value="usage" className={tab} disabled={busy}><ChartColumn className="size-4" />Usage</Tabs.Trigger>
+          <Tabs.Trigger value="notifications" className={tab}><Bell className="size-4" />Notifications</Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="usage"><UsagePanel api={api} /></Tabs.Content>
+        <Tabs.Content value="notifications"><NotificationsPanel api={api} busy={busy} setBusy={setBusy} /></Tabs.Content>
+      </Tabs.Root>
+    </DialogContent>
+  </Dialog>;
+}
+
+function UsagePanel({api}: {api: ApiClient}) {
   const [usage, setUsage] = useState<PlanUsage>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -35,16 +59,10 @@ export function UsageDialog({api, onClose}: {api: ApiClient; onClose(): void}) {
     void refresh();
     return () => { controller.abort(); clearTimeout(timer); };
   }, [api]);
-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
-      <DialogHeader className="text-left">
-        <DialogTitle>Usage</DialogTitle>
-        <DialogDescription><span className="sr-only">Rolling seven-day usage across all bots and scheduled tasks</span></DialogDescription>
-      </DialogHeader>
-      {failed && <p role="alert" className="text-sm text-destructive">Couldn’t refresh usage. Retrying shortly.</p>}
-      {usage ? <Breakdown {...usage} /> : !failed && <p role="status">Loading usage…</p>}
-    </DialogContent>
-  </Dialog>;
+  return <>
+    {failed && <p role="alert" className="text-sm text-destructive">Couldn’t refresh usage. Retrying shortly.</p>}
+    {usage ? <Breakdown {...usage} /> : !failed && <p role="status">Loading usage…</p>}
+  </>;
 }
 
 function Breakdown(usage: PlanUsage) {
