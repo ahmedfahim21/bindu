@@ -108,13 +108,13 @@ export function Plane() {
 /** A continuous pencil panorama. The characters live above it as tappable HTML controls. */
 export function Hills() {
   return <svg className="hills" viewBox="0 0 1440 340" fill="none" aria-hidden strokeWidth="2.4">
+    <g className="clouds">
+      <use href="#cloud" transform="translate(78 35) scale(.85)"/>
+      <use href="#cloud" transform="translate(1120 68) scale(.59)"/>
+      <use href="#cloud" transform="translate(1368 0) scale(1.05)"/>
+      <path stroke="currentColor" d="M294 69q12-3 18 9 6-16 18-15m15-21q9-3 14 5 3-9 12-9m619 41q9-2 14 6 4-11 14-9"/>
+    </g>
     <g filter="url(#wobble)">
-      <g className="clouds">
-        <use href="#cloud" transform="translate(78 35) scale(.85)"/>
-        <use href="#cloud" transform="translate(1120 68) scale(.59)"/>
-        <use href="#cloud" transform="translate(1368 0) scale(1.05)"/>
-        <path stroke="currentColor" d="M294 69q12-3 18 9 6-16 18-15m15-21q9-3 14 5 3-9 12-9m619 41q9-2 14 6 4-11 14-9"/>
-      </g>
       <g fill="var(--color-sky)">
         <path id="far-bank" d="M-14 151Q115 83 336 189Q470 127 628 205Q841 121 1015 183Q1155 117 1220 152Q1361 65 1450 94V350H-14Z"/>
       </g>
@@ -157,7 +157,7 @@ export function Hills() {
   </svg>;
 }
 
-/** A mountain stamp on the travel bot's postcard. */
+/** A mountain stamp for the stack of travel photos. */
 export function Stamp() {
   return <svg aria-hidden viewBox="0 0 116 140" className="stamp" fill="none" strokeWidth="2">
     <path d="M3 4H112V136H3Z" fill="var(--color-sky)" strokeDasharray="4 4"/>

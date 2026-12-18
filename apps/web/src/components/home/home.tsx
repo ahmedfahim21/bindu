@@ -1,30 +1,30 @@
 "use client";
 
-/** Three public introductions share the same product examples and routes into chat. */
+/** Introduce Bindu through the Meadow characters and their interactive examples. */
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowDown, ArrowRight, ArrowUpRight, Check, ChevronDown, Menu, Plus, X } from "lucide-react";
-import { Doodle, Hills, PencilDefs, Plane, Stamp } from "./art";
+import { ArrowDown, ArrowRight, ArrowUpRight, ChevronDown, Menu, Plus, X } from "lucide-react";
+import { Doodle, Hills, PencilDefs, Plane } from "./art";
 import { ProductTour } from "./features";
 import { Cinema, PromptBook } from "./examples";
+import { useMeadowMotion } from "./motion";
 import "./home.css";
 import "./tour.css";
 import "./features.css";
+import "./motion.css";
 
-const designs = { meadow: "Meadow", postcard: "Postcard", "roll-call": "Roll Call" };
-type Design = keyof typeof designs;
 const bots = [
-  { id: "mango", name: "Inbox", job: "Sort my inbox", heading: "Start with what needs you.",
+  { id: "mango", name: "Inbox", job: "Sort my inbox",
     description: "Pull together your inbox, Slack mentions and calendar. Your bot can flag what needs an answer and show you a draft to review.",
     prompt: "What needs a reply this morning?",
     reply: "Mira needs a headcount for pottery this weekend. Everyone else has confirmed. Shall I draft a reply for six?",
     action: "Draft a reply", result: "Here’s a draft for you to review. “Hi Mira, all six of us are in for Saturday. See you there!”" },
-  { id: "marigold", name: "Research", job: "Check for updates", heading: "Skip the daily refresh.",
+  { id: "marigold", name: "Research", job: "Check for updates",
     description: "Give a bot a recurring job in plain language. It can check a site on a schedule and leave the result in chat, even with your laptop closed.",
     prompt: "Check the ceramics studio every Friday for weekend classes.",
     reply: "The Saturday wheel class just opened up. There are six spots left. Want to see the schedule?",
     action: "Show the details", result: "Saturday, 11 am to 1 pm. Clay and firing are included. The booking page is open for you to review." },
-  { id: "summit", name: "Travel", job: "Plan a trip", heading: "Take the wheel when you like.",
+  { id: "summit", name: "Travel", job: "Plan a trip",
     description: "Watch your travel bot browse, step in to sign in or change a search, then hand the browser back. You can revisit its screenshots in chat.",
     prompt: "Find a quiet weekend near Bengaluru. No car, please.",
     reply: "How about Mysuru by train? You could walk the old market on Saturday and visit the lake on Sunday.",
@@ -45,11 +45,11 @@ function Brand() {
   return <a href="#top" className="home-brand"><span aria-hidden />Bindu</a>;
 }
 
-function Start({ label = "Get started" }: {label?: string}) {
-  return <Link className="home-start" href="/sign-in">{label} <ArrowRight size={20} /></Link>;
+function Start() {
+  return <Link className="home-start" href="/sign-in">Get started <ArrowRight size={20} /></Link>;
 }
 
-function Navigation({ design }: {design: Design}) {
+function Navigation() {
   const [open, setOpen] = useState(false);
   return <header className="home-nav" onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
     <Brand />
@@ -57,7 +57,7 @@ function Navigation({ design }: {design: Design}) {
       {open ? <X /> : <Menu />}
     </button>
     <nav aria-label="Main" id="home-links" data-open={open} onClick={() => setOpen(false)}>
-      {design === "meadow" && <a href="#bots">Meet the bots</a>}
+      <a href="#bots">Meet the bots</a>
       <a href="#features">Features</a>
       <a href="#demo">Try Bindu</a>
       <a href="#ideas">Use cases</a>
@@ -112,7 +112,7 @@ function Meadow() {
   const [flights, launch] = useState(0);
   return <>
     <div className="meadow-sky" data-night={night}>
-      <Navigation design="meadow" />
+      <Navigation />
       <div className="meadow-lead">
         <button className="home-sun" aria-label="Toggle night sky" aria-pressed={night} onClick={() => setNight(!night)}>
           <span className="sun-face"/>
@@ -156,82 +156,6 @@ function Meadow() {
   </>;
 }
 
-const trip = [
-  ["Give it a brief.", "Tell your bot the kind of trip you like, your budget and what to skip. It can search the web and compare routes in one chat.", "Find a quiet place I can reach by train."],
-  ["Let it keep looking.", "Ask for a regular check on a booking page. Bindu can keep looking after you close the tab and leave an update in your chat.", "Check for a window seat every morning."],
-  ["Step in for the last bit.", "Open the bot’s browser to see the options. Take over to sign in, then hand it back to finish the search.", "I’m signed in. Show me the morning trains."],
-];
-
-function Postcard() {
-  const [sent, setSent] = useState(false);
-  return <>
-    <div className="post-sky">
-      <Navigation design="postcard"/>
-      <section className="home-section post-intro">
-        <div>
-          <h1>Where to <Underline>next?</Underline></h1>
-          <p>Meet Bindu, a home for personal AI bots. Give one a trip to plan, an inbox to sort or a page to watch. Come back to the answers.</p>
-          <div className="home-actions"><Start/><a className="how-link" href="#how">Follow the trip <ArrowDown size={17}/></a></div>
-        </div>
-        <div className="post-example">
-          <svg className="post-stars" viewBox="0 0 140 104" fill="none" strokeWidth="2.5" aria-hidden>
-            <path fill="var(--butter)" d="M22 38l5 16 17 6-17 5-4 17-6-16L2 60l15-6Z"/>
-            <path d="M67 75L48 53m33 16-6-25m17 16 3-10M42 8l1 15m-7-8 14-2"/>
-          </svg>
-          <button className="post-stamp" onClick={() => setSent(!sent)} aria-label="Stamp the postcard" aria-pressed={sent}>
-            <Stamp/>{sent && <span>Bon voyage!</span>}
-          </button>
-          <Exchange index={2}/>
-          <Plane />
-        </div>
-      </section>
-    </div>
-    <ProductTour />
-    <section className="home-section trip" id="how">
-      <h2>From a daydream to a day trip</h2>
-      {trip.map(([heading,copy,message],i) => <article key={heading}>
-        <div><h3>{heading}</h3><p>{copy}</p></div>
-        <div className="trip-scene"><Doodle bot="summit" working={i !== 1}/><p>{message}</p></div>
-      </article>)}
-    </section>
-  </>;
-}
-
-function RollCall() {
-  const [selected, pick] = useState(1);
-  const [wink, setWink] = useState(false);
-  const bot = bots[selected];
-  return <>
-    <div className="roll-poster">
-      <Navigation design="roll-call"/>
-      <svg className="roll-scribbles" aria-hidden viewBox="0 0 900 244" strokeWidth="4" fill="none">
-        <path d="M175 74l-44-38m65 27-13-41m-33 78-32-5" />
-        <path className="roll-arrow" d="M742 163q36-56 56-34c25 33-57 58-44 15s92-48 111-11M841 140l29-4-4-29" />
-        <path d="M49 139l12 27 29 5-28 11-2 31-15-26-31 1 23-20Z" fill="var(--color-page)"/>
-        <path d="M746 15l7 20 21 9-20 7-7 22-8-22-20-5 20-9Z" fill="var(--poppy)"/>
-      </svg>
-      <h1>Give a bot<br/>a <Underline>day job.</Underline></h1>
-      <p>Pick a personal AI bot to see it at work.</p>
-      <div className="lineup" role="group" aria-label="Pick a bot">
-        {bots.map((item,i) => <button key={item.id} aria-pressed={selected===i} className={wink && selected === i ? "winking" : undefined} onClick={() => { setWink(i === selected && !wink); pick(i); }}>
-          <Doodle bot={item.id} working/>
-          <span>{selected === i && <Check size={16}/>}{item.name}</span>
-        </button>)}
-      </div>
-      <a href="#how" className="home-start">Try {bot.name} <ArrowDown size={19}/></a>
-    </div>
-    <ProductTour />
-    <section className="home-section roll-job" id="how">
-      <div><h2>{bot.heading}</h2><p>{bot.description}</p><Start /></div>
-      <Exchange key={selected} index={selected}/>
-    </section>
-    <div className="roll-band">
-      <Doodle bot={bots[(selected+1)%bots.length].id} working/>
-      <div><h2>Close the tab. Go outside.</h2><p>Ask for a weekly roundup or a daily check on a page. Your bot can check in while you’re out. You’ll find the update in chat when you get back.</p></div>
-    </div>
-  </>;
-}
-
 function Questions() {
   return <section className="home-section questions" id="faq">
     <h2>Curious about Bindu?</h2>
@@ -242,26 +166,19 @@ function Questions() {
   </section>;
 }
 
-function Close({design}: {design: Design}) {
-  return <footer className="home-close">
-    {design === "postcard" ? <><Plane/><p>Safe travels,<br/>Bindu</p><Start/></> :
-      design === "roll-call" ? <><Brand/><Start label="Make your first bot"/></> :
-      <><span className="sun-face"/><p>What’s on your list?</p><Start label="Get started"/></>}
-    <a href="#top">Back to top ↑</a>
-  </footer>;
-}
-
-/** Show the comparison control only on explicit preview URLs. */
-export function HomePage({design, preview}: {design: Design; preview?: boolean}) {
-  return <main className={`bindu-home ${design}`} id="top">
+export function HomePage() {
+  const root = useMeadowMotion();
+  return <main ref={root} className="bindu-home" id="top">
     <PencilDefs/>
-    {design === "meadow" ? <Meadow/> : design === "postcard" ? <Postcard/> : <RollCall/>}
+    <Meadow/>
     <Cinema/>
     <PromptBook/>
-    <Questions/><Close design={design}/>
-    {preview && <nav className="designs" aria-label="Landing page previews">
-      {Object.entries(designs).map(([value, label]) =>
-        <a key={value} href={`/?design=${value}`} aria-current={design === value ? "page" : undefined}>{label}</a>)}
-    </nav>}
+    <Questions/>
+    <footer className="home-close">
+      <span className="sun-face"/>
+      <p>What’s on your list?</p>
+      <Start/>
+      <a href="#top">Back to top ↑</a>
+    </footer>
   </main>;
 }

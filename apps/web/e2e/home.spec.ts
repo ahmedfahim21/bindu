@@ -18,12 +18,49 @@ test("home leads to sign-in and keeps authenticated visits in chat", async ({ pa
   await expect(page.getByRole("navigation", { name: "Bots" })).toBeVisible();
   await page.goto("/sign-in");
   await expect(page.getByRole("navigation", { name: "Bots" })).toBeVisible();
+  await page.goto("/?design=meadow");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("team of bots");
 });
 
-test("the three Doodle previews have working examples and mobile navigation", async ({ page }) => {
+test("Meadow follows the pointer, reveals tiles once and respects a change to reduced motion", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 640 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const eyes = page.locator(".field-bot .bot-eyes");
+  await expect(eyes).toHaveCount(3);
+  await expect(page.locator(".hand-line svg")).toHaveCSS("animation-name", "meadow-pencil");
+  const gaze = () => eyes.evaluateAll(nodes => nodes.map(node => Math.sign(parseFloat(getComputedStyle(node).translate))));
+  await expect(async () => {
+    await page.mouse.move(50, 300);
+    expect(await gaze()).toEqual([-1, -1, -1]);
+  }).toPass({ timeout: 5000 });
+  await page.mouse.move(1150, 300);
+  await expect.poll(gaze).toEqual([1, 1, 1]);
+
+  const tile = page.locator(".bento > *").first();
+  const revealTile = () => tile.evaluate(node => window.scrollBy(0, node.getBoundingClientRect().top - innerHeight + 70));
+  await revealTile();
+  await expect(tile).toHaveAttribute("data-arrived", "");
+  await expect(tile).toHaveCSS("animation-name", "meadow-rise");
+  await tile.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(tile).not.toBeInViewport();
+  await revealTile();
+  await expect(tile).toBeInViewport();
+  expect(await tile.evaluate(node => node.getAnimations().length)).toBe(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.mouse.move(220, 250);
+  await expect(eyes.first()).toHaveCSS("translate", "none");
+  await expect(eyes.first()).toHaveCSS("animation-name", "none");
+  await expect(tile).not.toHaveAttribute("data-arrived");
+  await expect(page.locator(".hand-line svg")).toHaveCSS("animation-name", "none");
+});
+
+test("Meadow has working examples and mobile navigation", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/?design=meadow");
-  const previews = page.getByRole("navigation", { name: "Landing page previews" });
+  await expect(page.getByRole("navigation", { name: "Landing page previews" })).toHaveCount(0);
   const sky = page.getByRole("button", { name: "Toggle night sky" });
   await sky.click();
   await expect(sky).toHaveAttribute("aria-pressed", "true");
@@ -35,40 +72,32 @@ test("the three Doodle previews have working examples and mobile navigation", as
   await page.getByRole("button", { name: /Sort my inbox/ }).click();
   await page.getByRole("button", { name: "Draft a reply" }).click();
   await expect(page.getByRole("paragraph").filter({ hasText: /all six of us/ })).toBeVisible();
-  await previews.getByRole("link", { name: "Postcard" }).click();
-  await page.getByRole("button", { name: "Stamp the postcard" }).click();
-  await expect(page.getByText("Bon voyage!")).toBeVisible();
+  await page.getByRole("button", { name: /Plan a trip/ }).click();
   await page.getByRole("button", { name: "Plan Sunday" }).click();
   await expect(page.getByText(/Kukkarahalli Lake/)).toBeVisible();
-  await previews.getByRole("link", { name: "Roll Call" }).click();
-  await page.getByRole("button", { name: "Travel" }).click();
-  await page.getByRole("link", { name: "Try Travel" }).click();
-  await expect(page.getByRole("button", { name: "Plan Sunday" })).toBeVisible();
   await page.getByText("Do I have to keep Bindu open?").click();
   await expect(page.getByText(/You can close the tab/)).toBeVisible();
 });
 
-for (const design of ["meadow", "postcard", "roll-call"]) {
-  test(`${design} fits phones, tablets and desktop`, async ({ page }) => {
-    await page.goto("/?design=" + design);
-    await page.evaluate(() => document.fonts.ready);
-    for (const width of [320, 375, 414, 768, 1024, 1440]) {
-      await page.setViewportSize({ width, height: 840 });
-      await expect(page.locator("h1")).toBeVisible();
-      expect(await page.evaluate(() => {
-        const overflow = Array.from(document.querySelectorAll("a, button, summary, h1, h2")).filter(el => {
-          const rect = el.getBoundingClientRect();
-          return rect.width && (rect.left < -1 || rect.right > innerWidth + 1);
-        });
-        const clipped = Array.from(document.querySelectorAll(".bento strong, .bento strong + span"))
-          .filter(el => el.scrollWidth > el.clientWidth + 1);
-        return { width: document.documentElement.scrollWidth, overflow: [...overflow, ...clipped].map(el => el.getAttribute("aria-label") ?? el.textContent) };
-      })).toEqual({ width, overflow: [] });
-    }
-    await page.getByRole("link", { name: "Sign in", exact: true }).click();
-    await expect(page).toHaveURL(/\/sign-in$/);
-  });
-}
+test("Meadow fits phones, tablets and desktop", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 375, 414, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 840 });
+    await expect(page.locator("h1")).toBeVisible();
+    expect(await page.evaluate(() => {
+      const overflow = Array.from(document.querySelectorAll("a, button, summary, h1, h2")).filter(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.width && (rect.left < -1 || rect.right > innerWidth + 1);
+      });
+      const clipped = Array.from(document.querySelectorAll(".bento strong, .bento strong + span"))
+        .filter(el => el.scrollWidth > el.clientWidth + 1);
+      return { width: document.documentElement.scrollWidth, overflow: [...overflow, ...clipped].map(el => el.getAttribute("aria-label") ?? el.textContent) };
+    })).toEqual({ width, overflow: [] });
+  }
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
 
 test("demo conversations keep their answers, approvals and schedules locally", async ({ page }) => {
   const calls: string[] = [];
@@ -108,7 +137,7 @@ test("demo conversations keep their answers, approvals and schedules locally", a
 test("mobile visitors can switch bots, hand a browser back and borrow prompts", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/?design=postcard#demo");
+  await page.goto("/#demo");
   const demo = page.getByRole("region", { name: "Interactive Bindu demo" });
   await demo.getByRole("button", { name: "Choose a bot" }).click();
   await demo.getByRole("button", { name: "Study partner", exact: true }).click();

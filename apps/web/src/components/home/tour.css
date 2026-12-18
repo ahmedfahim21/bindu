@@ -10,12 +10,10 @@
 .tour > h2 + p { max-width: 60ch; text-wrap: balance; color: var(--color-body); }
 .tour-frame {
   margin-top: var(--space-2xl);
-  background: var(--backdrop, var(--color-sky));
+  background: var(--color-sky);
   padding: 0 clamp(.875rem, 3.5vw, 3rem) clamp(.875rem, 3.5vw, 3rem);
   border-radius: 2rem;
 }
-.postcard .tour-frame { --backdrop: var(--lemon); }
-.roll-call .tour-frame { --backdrop: var(--color-pink); }
 .tour-caption, .tour-bar, .tour-status, .tour-compose, .cinema-bar, .cinema-stub {
   display: flex;
   align-items: center;
@@ -163,8 +161,6 @@
   padding: var(--space-section) max(var(--gutter), (100% - 67rem)/2);
   background: var(--color-pink);
 }
-.postcard .cinema { background: var(--color-sky); }
-.roll-call .cinema { background: var(--lemon); }
 .cinema-note { display: flex; gap: .75rem; align-items: center; margin-top: 2rem; }
 .cinema-note svg { width: 20%; flex: none; transform: rotate(-7deg); }
 .cinema-note p { background: var(--color-sheet); padding: 1rem; border-radius: 1.4rem 1.4rem 1.4rem .25rem; }

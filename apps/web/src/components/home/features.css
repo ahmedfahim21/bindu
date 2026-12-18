@@ -157,13 +157,10 @@
   align-items: center;
   --focus: var(--butter);
 }
-.postcard .app-stories { background: var(--color-blue); }
-.roll-call .app-stories { background: var(--color-corn); color: var(--color-pen); --focus: var(--color-blue); }
 .app-shelf { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1rem; max-width: 21rem; margin-top: 2rem; }
 .app-shelf button { width: 100%; rotate: -4deg; }
 .app-shelf button:nth-child(even) { rotate: 5deg; }
 .app-shelf button[aria-pressed=true] { background: var(--color-page); outline: 3px solid var(--butter); outline-offset: 2px; rotate: 0deg; }
-.roll-call .app-shelf button[aria-pressed=true] { outline-color: var(--color-blue); }
 .app-example {
   --focus: var(--color-blue);
   background: var(--color-page);

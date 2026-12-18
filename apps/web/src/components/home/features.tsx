@@ -145,8 +145,8 @@ function AppStories() {
     </div>
     <div className="app-example" aria-live="polite">
       <div><AppIcon id={active}/>{apps[active]} <span>+</span> <AppIcon id={example.partner}/>{apps[example.partner]}</div>
-      <p>{example.ask}</p>
-      <p>{example.reply}</p>
+      <p key={example.ask}>{example.ask}</p>
+      <p key={example.reply}>{example.reply}</p>
       {done && <p><Check size={18}/>{example.done}</p>}
       <button onClick={() => finish(!done)}>{done ? <><RotateCcw size={16}/> Replay example</> : example.action}</button>
       <small>Interactive example · No accounts connected</small>

@@ -1,7 +1,7 @@
-/* Hallmark · macrostructure: Narrative Workflow / Split Studio / Manifesto · tone: playful · anchor hue: blue
+/* Hallmark · macrostructure: Narrative Workflow · tone: playful · anchor hue: blue
  * Hallmark · pre-emit critique: P5 H4 E4 S5 R4 V5
  * Custom Doodle · warm paper and pencil · paper oklch(98.9% 0.011 92) · accent oklch(50% 0.213 264)
- * Fraunces + DM Sans · Meadow N1b/Ft5 · Postcard N9/Ft6 · Roll Call N5/Ft1
+ * Fraunces + DM Sans · Meadow N1b/Ft5
  * Introduce personal bots through examples before sign-in.
  */
 .bindu-home {
@@ -157,7 +157,7 @@
   31% {transform: translate(-55%, 65%) rotate(12deg); opacity: 0;}
   45% {opacity: 1;}
 }
-.meadow-sky[data-night=true], .post-sky {
+.meadow-sky[data-night=true] {
   background: var(--color-night);
   color: var(--color-page);
   --action: var(--color-page);
@@ -168,7 +168,7 @@
 [data-night=true] :is(.sun-face, .clouds) { display: none; }
 [data-night=true] .meadow-lead p { color: var(--color-page); }
 [data-night=true] .hand-line { color: var(--butter); }
-[data-night=true] .sky-plane, .post-example .sky-plane { --pencil: var(--color-page); }
+[data-night=true] .sky-plane { --pencil: var(--color-page); }
 .panorama {
   position: relative;
   width: min(100%, 126rem);
@@ -214,7 +214,7 @@
 .field-bot:is(:hover,:focus-visible) { transform: translateY(-5px) rotate(-5deg); }
 .field-bot:is(:hover,:focus-visible) span { opacity: 1; }
 .field-bot:hover:not(:focus-visible) span { transition: opacity var(--dur-short) ease .8s; }
-.day, .questions, .post-intro, .trip article, .roll-job, .roll-band {
+.day, .questions {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
   gap: clamp(2rem, 7vw, 8rem);
@@ -294,7 +294,6 @@
 .routine-page div span { width: 10%; aspect-ratio: 1; display:grid; place-items:center; }
 .routine-page div span:nth-child(-n+5) { background: var(--color-sky); border-radius: 50%; }
 .routine-art svg { position: absolute; left: -4%; bottom: 2%; width: 42%; transform: rotate(-9deg); z-index: 1; }
-.winking .bot-eyes { transform-box: fill-box; transform-origin: center; transform: scaleY(.12); stroke-width: 18px; }
 .questions { border-top: 1px solid var(--color-rule); align-items: start; }
 .questions details[open] svg { transform: rotate(45deg); }
 .questions summary { white-space: normal; }
@@ -309,151 +308,14 @@
 }
 .home-close .sun-face { width: 5.75rem; }
 .home-close > a:last-child { font-size: .9rem; font-weight: 560; }
-.designs {
-  position: fixed;
-  z-index: 8;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  right: 16px;
-  display: flex;
-  font-size: .8rem;
-  font-weight: 600;
-  background: var(--color-sheet);
-  padding: 4px;
-  border: 1px solid var(--color-rule);
-  box-shadow: 0 4px 18px var(--color-shadow);
-  border-radius: var(--radius-pill);
-}
-.designs a { padding: 0 .875rem; min-height: 44px; display: flex; align-items: center; border-radius: var(--radius-pill); }
-.designs a[aria-current] { background: var(--color-pen); color: var(--color-page); }
-.designs a:hover:not([aria-current]) { background: var(--color-sky); }
-.bindu-home:has(.designs) :is(a,button,summary) { scroll-margin-bottom: 5rem; }
-
-/* The trip starts in an ink-blue sky with the example printed on a postcard. */
-.post-sky { background-color: var(--color-blue); overflow: clip; }
-.post-intro { width: var(--frame); padding: clamp(5rem,9vw,10rem) 0 clamp(7rem,12vw,14rem); }
-.post-intro h1 { font-size: clamp(5rem,9.8vw,10rem); }
-.post-intro .hand-line { color: var(--butter); }
-.post-intro h1 + p { margin-top: var(--space-2xl); max-width: 37ch; }
-.post-intro .home-start { background: var(--butter); color: var(--color-pen); }
-.post-example { position: relative; transform: rotate(3deg); }
-.post-example .home-exchange { border-radius: var(--space-sm); padding-block: var(--space-2xl); box-shadow: 5px 7px 0 var(--color-pen); }
-.post-example .exchange-top { margin-right: 18%; }
-.post-stars { position: absolute; width: 25%; top: -16%; left: -13%; --pencil: var(--color-page); }
-.post-example .exchange-top svg { width: 4rem; }
-.post-stamp { position: absolute; top: -3.25rem; right: -3%; width: 20%; transform: rotate(12deg); }
-.post-stamp:hover { transform: rotate(6deg); }
-.post-stamp span {
-  position: absolute;
-  top: 54%;
-  right: 0;
-  border: 3px double;
-  color: var(--color-blue);
-  padding: .25rem .75rem;
-  border-radius: 50%;
-  background: var(--color-page);
-  transform: rotate(-22deg);
-  font-weight: 700;
-}
-.post-example .sky-plane { position: absolute; width: 47%; bottom: -22%; right: -8%; transform: rotate(13deg); pointer-events: none; }
-.trip h2 { text-align: center; max-width: 16ch; margin: 0 auto var(--space-3xl); }
-.trip article { margin-top: var(--space-2xl); }
-.trip article:nth-child(odd) .trip-scene { order: -1; background: var(--color-sky); }
-.trip article:last-child .trip-scene { background: var(--color-pink); }
-.trip-scene {
-  background: var(--lemon);
-  display: flex;
-  align-items: center;
-  padding: 8%;
-  gap: 5%;
-  border-radius: var(--space-lg);
-}
-.trip-scene svg { width: 39%; flex: none; transform: rotate(-9deg); }
-.trip-scene p { background: var(--color-sheet); padding: var(--space-md); border-radius: 1.3rem 1.3rem 1.3rem .25rem; }
-.postcard .home-close { flex-direction: row; justify-content: center; flex-wrap: wrap; gap: var(--space-2xl); }
-.postcard .home-close .sky-plane { width: 14rem; }
-.postcard .home-close p { text-align: left; }
-.postcard .home-close > a:last-child { flex-basis: 100%; }
-
-/* A poster with a cast of selectable characters. */
-.roll-scribbles { position: absolute; top: 9rem; width: min(76%, 65rem); left: 50%; translate: -50%; pointer-events: none; }
-.roll-poster {
-  overflow: clip;
-  position: relative;
-  padding: var(--space-lg) 0 var(--space-3xl);
-  text-align: center;
-  background: var(--color-corn);
-}
-.roll-poster .home-nav {
-  background: var(--color-page);
-  max-width: 46rem;
-  min-height: 4.25rem;
-  padding: .5rem .75rem .5rem 1.25rem;
-  border-radius: var(--radius-pill);
-  border: 2px solid;
-  box-shadow: 0 3px 0 var(--pencil);
-}
-.roll-poster .home-brand { font-size: 1.65rem; }
-.roll-poster .home-sign { background: var(--color-pen); color: var(--color-page); }
-.roll-poster h1 {
-  font-family: var(--font-body);
-  font-weight: 850;
-  font-size: clamp(4rem,8.25vw,9rem);
-  line-height: .9;
-  width: fit-content;
-  letter-spacing: -.075em;
-  transform: rotate(-3deg);
-  margin: var(--space-3xl) auto var(--space-2xl);
-}
-.roll-poster h1 + p { margin-inline: auto; padding-inline: var(--space-md); }
-.roll-poster .hand-line svg { fill: var(--poppy); bottom: -.26em; }
-.lineup { display: flex; justify-content: center; gap: 3vw; margin: var(--space-lg) auto var(--space-xl); }
-.lineup button { display: grid; justify-items: center; width: min(19%,16rem); gap: var(--space-xs); }
-.lineup button:first-child .doodle { transform: rotate(-9deg); }
-.lineup button:last-child .doodle { transform: rotate(8deg); }
-.lineup button:hover, .lineup button[aria-pressed=true] { transform: translateY(-8px); }
-.lineup button span {
-  min-height: 2.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .3rem;
-  font-weight: 650;
-  padding-inline: var(--space-md);
-  border: 1.5px solid transparent;
-  border-radius: var(--radius-pill);
-}
-.lineup [aria-pressed=true] span { background: var(--color-sheet); border-color: var(--color-pen); }
-.lineup button .doodle { width: 100%; }
-@media (prefers-reduced-motion: no-preference) {
-  .lineup button[aria-pressed=true]:not(.winking) .bot-eyes {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: doodle-blink 6s infinite;
-  }
-  @keyframes doodle-blink {
-    0%, 72%, 76%, 100% { transform: scaleY(1); }
-    74% { transform: scaleY(.12); }
-  }
-}
-.roll-job p, .roll-band p { color: var(--color-body); }
-.roll-band { padding: var(--space-3xl) max(var(--gutter), (100% - 67rem)/2); background: var(--color-sky); grid-template-columns: minmax(0,1fr) minmax(0,2fr); }
-.roll-band svg { width: 100%; transform: rotate(-10deg); }
-.roll-call .home-close { background: var(--color-corn); }
-.roll-call .home-close .home-brand { font-size: min(16vw,13rem); gap: .24em; }
-.roll-call .home-close .home-brand span { width: 1em; }
 @media (max-width: 64rem) {
   .home-nav nav { gap: var(--space-lg); }
-  .post-example .exchange-top { margin-right: 12%; }
-  .post-example .exchange-top span { margin-right: auto; }
-  .post-intro { gap: var(--space-xl); }
-  .post-intro .home-actions { flex-wrap: wrap; gap: var(--space-sm); }
-  .post-example .sky-plane { bottom: -12%; }
   .panorama { width: 114%; left: -7%; }
   .home-sun { left: 7%; width: 11%; }
   .home-plane { right: 3%; }
 }
 @media (max-width: 52rem) {
-  .home-nav, .roll-poster .home-nav { grid-template-columns: 1fr auto auto; gap: var(--space-xs); }
+  .home-nav { grid-template-columns: 1fr auto auto; gap: var(--space-xs); }
   .home-nav nav {
     display: none;
     position: absolute;
@@ -474,25 +336,11 @@
   .home-brand { font-size: 1.6rem; gap: .35rem; }
   .home-sign { padding-inline: .95rem; font-size: .9375rem; }
   .routine { padding-top: 0; }
-  .home-section, .trip article, .roll-band {
+  .home-section {
     grid-template-columns: minmax(0,1fr);
     width: min(100% - 2 * var(--gutter),34rem);
     gap: var(--space-xl);
   }
-  .trip article { width: 100%; gap: var(--space-xs); }
-  .trip article:nth-child(odd) .trip-scene { order: 0; }
-  .post-intro { gap: 5rem; padding: var(--space-2xl) 0 7rem; }
-  .post-intro h1 { font-size: clamp(4rem,14vw,6rem); }
-  .post-intro h1 + p { margin-top: var(--space-xl); }
-  .post-example { width: 93%; margin-inline: auto; transform: rotate(2deg); }
-  .post-stamp { right: 0; top: -2.75rem; width: max(23%,4.5rem); }
-  .post-example .sky-plane { bottom: -3.5rem; }
-  .post-example .home-exchange { padding-block: var(--space-lg); }
-  .postcard .home-close { flex-direction: column; gap: var(--space-lg); }
-  .postcard .home-close p { text-align: center; }
-  .roll-band { width: 100%; justify-items: center; text-align: center; }
-  .roll-band svg { width: 12rem; }
-  .lineup button { width: 26%; }
   .meadow-lead h1 + p { max-width: 38ch; }
   .meadow-lead { margin-top: 4.5rem; }
   .home-sun { top: -18%; left: 6%; }
@@ -512,7 +360,7 @@
   .home-plane { width: 32%; top: -4.25rem; right: 10%; }
   .home-plane small { top: -30%; font-size: .75rem; }
   .home-plane { min-height: 44px; }
-  .home-actions, .post-intro .home-actions { gap: .875rem; margin-top: var(--space-lg); }
+  .home-actions { gap: .875rem; margin-top: var(--space-lg); }
   .home-start { min-height: 50px; padding: var(--space-sm) 1.1rem; font-size: 1rem; gap: .5rem; }
   .how-link { font-size: .9375rem; gap: .25rem; }
   .panorama { margin-top: 2.5rem; width: 137%; left: -18.5%; }
@@ -522,38 +370,16 @@
   .field-bot.summit { left: 62%; }
   .home-section { padding-block: var(--space-3xl); }
   .routine { padding-top: 0; }
-  .post-intro { padding-block: var(--space-xl) 6rem; }
-  .post-example .exchange-top svg { width: 2.6rem; }
-  .post-example .exchange-top { margin-right: 0; }
-  .post-example .exchange-top span { margin: 0 auto 0 .2rem; }
-  .post-stars { left: -5%; top: -11%; }
-  .post-example { width: 96%; }
-  .trip-scene { padding: var(--space-md); gap: var(--space-xs); }
-  .trip-scene p { font-size: .9375rem; }
-  .trip h2 { text-align: left; margin-bottom: 0; }
-  .roll-poster { padding-top: var(--space-sm); }
-  .roll-poster .home-nav { width: 94%; padding: .375rem .5rem .375rem .75rem; min-height: 3.5rem; }
-  .roll-poster h1 { font-size: 16vw; }
-  .roll-scribbles { width: 125%; top: 8.75rem; }
-  .roll-arrow { display: none; }
-  .lineup { gap: 0; margin: var(--space-2xl) auto; }
-  .lineup button { width: 32%; }
-  .lineup button span { padding-inline: .55rem; font-size: .9rem; }
   .day-part button { gap: var(--space-xs); }
   .day-part button span { width: 3em; }
-  .designs { right: 50%; translate: 50%; }
 }
 @media (max-width: 23rem) {
   .home-actions { flex-direction: column; gap: .25rem; }
-  .post-intro .home-actions { align-items: start; }
-  .home-brand, .roll-poster .home-brand { font-size: 1.4rem; }
+  .home-brand { font-size: 1.4rem; }
   .home-sign { padding-inline: .7rem; }
-  .lineup button span { padding-inline: .3rem; font-size: .875rem; }
   .home-exchange p { max-width: 100%; }
   .exchange-top { gap: .35rem; }
-  .post-example .exchange-top span { position: absolute; top: 3.65rem; left: 4rem; }
   .exchange-top span { font-size: .75rem; }
-  .designs a { padding-inline: .75rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bindu-home *, .bindu-home *::before, .bindu-home *::after {
@@ -561,7 +387,7 @@
     transition: none;
   }
   .home-plane .flying, .home-plane small { animation: none; }
-  .bindu-home :is(.field-bot,.home-start,.home-sign,.home-plane,.home-sun,.lineup button,.post-stamp,.home-reply):hover {
+  .bindu-home :is(.field-bot,.home-start,.home-sign,.home-plane,.home-sun,.home-reply):hover {
     transform: none;
   }
 }

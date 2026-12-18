@@ -1,0 +1,76 @@
+/* The meadow settles once. Only an occasional blink continues while reading. */
+@media (prefers-reduced-motion: no-preference) {
+  .meadow-lead :is(h1, p, .home-actions) { animation: meadow-rise 480ms var(--ease-out) backwards; }
+  .meadow-lead p { animation-delay: 80ms; }
+  .meadow-lead .home-actions { animation-delay: 140ms; }
+  .hand-line svg { animation: meadow-pencil 380ms ease-in-out 230ms backwards; }
+
+  .field-bot.mango { --entrance: 180ms; --blink: 2.7s; --lean: -5deg; }
+  .field-bot.marigold { --entrance: 260ms; --blink: 1.4s; --lean: 4deg; }
+  .field-bot.summit { --entrance: 340ms; --blink: 4.8s; --lean: -4deg; }
+  .field-bot .doodle {
+    transform-origin: 50% 90%;
+    animation: meadow-arrive 520ms ease-out var(--entrance) backwards;
+  }
+  .field-bot .bot-eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: translate 160ms ease-out;
+    animation: meadow-blink 6.8s ease-in-out var(--blink) infinite;
+  }
+
+  .meadow-sky, .meadow-lead p { transition: background-color 340ms ease, color 340ms ease; }
+  .home-sun > * { animation: meadow-sun 420ms var(--ease-out); }
+  @supports (animation-timeline: scroll()) {
+    .hills .clouds {
+      animation: meadow-drift linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px 900px;
+    }
+  }
+
+  .bindu-home [data-arrived] {
+    animation: meadow-rise 460ms var(--ease-out) backwards;
+  }
+  @media (width > 52rem) {
+    .bento > [data-arrived]:nth-child(3n+2) { animation-delay: 55ms; }
+    .bento > [data-arrived]:nth-child(3n) { animation-delay: 110ms; }
+  }
+
+  .routine-tile[aria-pressed=true] .alarm { animation: meadow-ring 380ms ease-out; }
+  .approval-tile[aria-pressed=true] .ink-note span { animation: meadow-stamp 260ms ease-out; }
+  .from-bot.reply, .tour-results > .is-assistant, .app-example p, .questions details[open] p {
+    animation: meadow-rise var(--dur-change) var(--ease-out);
+  }
+  .questions summary svg { transition: transform var(--dur-change) var(--ease-out); }
+}
+
+@keyframes meadow-rise {
+  from { opacity: .25; translate: 0 10px; }
+}
+@keyframes meadow-pencil {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+@keyframes meadow-arrive {
+  from { opacity: .3; translate: 0 9%; rotate: var(--lean); }
+  60% { opacity: 1; translate: 0 -2%; rotate: 0deg; }
+}
+@keyframes meadow-blink {
+  0%, 2.6%, 100% { scale: 1 1; }
+  1.3% { scale: 1 .13; }
+}
+@keyframes meadow-sun {
+  from { rotate: -28deg; scale: .82; }
+}
+@keyframes meadow-drift {
+  to { translate: 40px 0; }
+}
+@keyframes meadow-ring {
+  0%, 45%, 80% { rotate: -7deg; }
+  22%, 65% { rotate: 15deg; }
+}
+@keyframes meadow-stamp {
+  from { opacity: .35; scale: 1.25; }
+  65% { opacity: 1; scale: .95; }
+}
