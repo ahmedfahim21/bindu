@@ -62,8 +62,10 @@ function Navigation() {
       <a href="#demo">Try Bindu</a>
       <a href="#ideas">Use cases</a>
       <a href="#faq">FAQ</a>
+      <a href="https://github.com/mittal-parth/bindu" className="home-source" target="_blank" rel="noopener noreferrer">
+        GitHub <ArrowUpRight aria-hidden size={17}/>
+      </a>
     </nav>
-    <Link className="home-sign" href="/sign-in">Sign in <ArrowUpRight size={17}/></Link>
   </header>;
 }
 

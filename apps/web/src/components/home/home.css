@@ -64,7 +64,7 @@
   min-height: clamp(5rem, 7vw, 7rem);
   font-weight: 560;
 }
-.home-brand, .home-sign, .home-start, .how-link, .home-nav nav a, .home-close > a, .home-reply {
+.home-brand, .home-start, .how-link, .home-nav nav a, .home-close > a, .home-reply {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -90,13 +90,9 @@
   text-underline-offset: .3em;
 }
 .home-menu { display: none; }
-.home-sign {
-  grid-column: 3;
-  justify-self: end;
-  border: 1.5px solid;
-  border-radius: var(--radius-pill);
-  padding-inline: 1.3rem;
-  font-weight: 640;
+.home-source { gap: .3rem; }
+@media (width > 52rem) {
+  .home-source { position: absolute; right: 0; }
 }
 .home-actions { display: flex; align-items: center; gap: var(--space-lg); margin-top: var(--space-xl); }
 .home-start {
@@ -110,8 +106,7 @@
   gap: var(--space-sm);
 }
 .how-link { font-weight: 600; }
-.home-start:hover, .home-sign:hover, .home-reply:hover { transform: translateY(-2px); }
-.home-sign:hover { background: var(--action); color: var(--on-action); border-color: var(--action); }
+.home-start:hover, .home-reply:hover { transform: translateY(-2px); }
 .home-section { width: min(100% - 2 * var(--gutter), 67rem); margin-inline: auto; padding-block: var(--space-section); }
 .hand-line { color: var(--color-blue); position: relative; display: inline-block; }
 .bindu-home .hand-line svg {
@@ -176,7 +171,7 @@
   aspect-ratio: 1440/340;
   color: var(--pencil);
 }
-.hills { width: 100%; }
+.hills { width: 100%; clip-path: inset(-10% 0 0); }
 .field-bot {
   position: absolute;
   width: 14%;
@@ -309,13 +304,13 @@
 .home-close .sun-face { width: 5.75rem; }
 .home-close > a:last-child { font-size: .9rem; font-weight: 560; }
 @media (max-width: 64rem) {
-  .home-nav nav { gap: var(--space-lg); }
+  .home-nav nav { gap: clamp(1rem, 2vw, 1.5rem); }
   .panorama { width: 114%; left: -7%; }
   .home-sun { left: 7%; width: 11%; }
   .home-plane { right: 3%; }
 }
 @media (max-width: 52rem) {
-  .home-nav { grid-template-columns: 1fr auto auto; gap: var(--space-xs); }
+  .home-nav { grid-template-columns: 1fr auto; gap: var(--space-xs); }
   .home-nav nav {
     display: none;
     position: absolute;
@@ -334,7 +329,6 @@
   .home-nav nav[data-open=true] { display: grid; }
   .home-menu { display: grid; place-items: center; width: 44px; height: 44px; grid-column: 2; }
   .home-brand { font-size: 1.6rem; gap: .35rem; }
-  .home-sign { padding-inline: .95rem; font-size: .9375rem; }
   .routine { padding-top: 0; }
   .home-section {
     grid-template-columns: minmax(0,1fr);
@@ -342,9 +336,10 @@
     gap: var(--space-xl);
   }
   .meadow-lead h1 + p { max-width: 38ch; }
-  .meadow-lead { margin-top: 4.5rem; }
-  .home-sun { top: -18%; left: 6%; }
-  .home-plane { top: -14%; }
+  .meadow-sky { min-height: 100svh; display: flex; flex-direction: column; }
+  .meadow-lead { margin-block: auto; padding-top: 13vw; }
+  .home-sun { top: 0; left: 6%; }
+  .home-plane { top: 1rem; }
   .panorama { margin-top: var(--space-xs); width: 126%; left: -13%; }
   .field-bot { width: 17%; }
   .field-bot.mango { left: 19%; }
@@ -353,20 +348,27 @@
   .field-bot span { display: none; }
 }
 @media (max-width: 38rem) {
-  .meadow-lead { margin-top: 5.75rem; }
-  .meadow-lead h1 { font-size: clamp(2.65rem,12vw,4rem); }
-  .meadow-lead h1 + p { margin-top: var(--space-lg); text-wrap: balance; }
-  .home-sun { width: 16%; top: -5rem; left: 13%; }
-  .home-plane { width: 32%; top: -4.25rem; right: 10%; }
-  .home-plane small { top: -30%; font-size: .75rem; }
-  .home-plane { min-height: 44px; }
-  .home-actions { gap: .875rem; margin-top: var(--space-lg); }
+  .home-nav { min-height: clamp(4rem, 9svh, 5rem); }
+  .meadow-lead {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    justify-items: center;
+    row-gap: clamp(.875rem, 4svh, 2.5rem);
+    padding-block: .5rem clamp(1.5rem, 5svh, 4rem);
+  }
+  .home-sun { position: static; width: min(48%, 11svh); }
+  .home-plane { position: relative; inset: auto; width: min(90%, 21svh); min-height: 44px; }
+  .home-plane small { top: -28%; font-size: .75rem; }
+  .meadow-lead h1 { grid-column: 1 / -1; font-size: clamp(2.5rem, 13vw, 4.5rem); }
+  .meadow-lead h1 + p { grid-column: 1 / -1; margin: 0; text-wrap: balance; }
+  .home-actions { grid-column: 1 / -1; gap: .875rem; margin-top: 0; flex-wrap: wrap; }
   .home-start { min-height: 50px; padding: var(--space-sm) 1.1rem; font-size: 1rem; gap: .5rem; }
   .how-link { font-size: .9375rem; gap: .25rem; }
-  .panorama { margin-top: 2.5rem; width: 137%; left: -18.5%; }
-  .field-bot { width: 21%; bottom: 15%; }
-  .field-bot.mango { left: 17%; }
-  .field-bot.marigold { left: 39.5%; }
+  .panorama { margin-block: 0 clamp(.75rem, 3.5svh, 2.5rem); width: 137%; left: -18.5%; }
+  .field-bot { width: 22%; }
+  .field-bot.mango { left: 16%; }
+  .field-bot.marigold { left: 39%; }
   .field-bot.summit { left: 62%; }
   .home-section { padding-block: var(--space-3xl); }
   .routine { padding-top: 0; }
@@ -374,9 +376,8 @@
   .day-part button span { width: 3em; }
 }
 @media (max-width: 23rem) {
-  .home-actions { flex-direction: column; gap: .25rem; }
+  .home-actions { gap: .4rem; }
   .home-brand { font-size: 1.4rem; }
-  .home-sign { padding-inline: .7rem; }
   .home-exchange p { max-width: 100%; }
   .exchange-top { gap: .35rem; }
   .exchange-top span { font-size: .75rem; }
@@ -387,7 +388,7 @@
     transition: none;
   }
   .home-plane .flying, .home-plane small { animation: none; }
-  .bindu-home :is(.field-bot,.home-start,.home-sign,.home-plane,.home-sun,.home-reply):hover {
+  .bindu-home :is(.field-bot,.home-start,.home-plane,.home-sun,.home-reply):hover {
     transform: none;
   }
 }

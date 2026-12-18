@@ -5,12 +5,14 @@ test("home leads to sign-in and keeps authenticated visits in chat", async ({ pa
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("team of bots");
   await expect(page.getByRole("navigation", { name: "Landing page previews" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/mittal-parth/bindu");
   await expect(page.locator('input[type="password"], input[type="email"]')).toHaveCount(0);
   await expect(page.getByRole("form", { name: "Answer question" })).toBeVisible();
   await page.getByRole("link", { name: "Get started" }).first().click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await page.getByRole("link", { name: "Back home" }).click();
-  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await page.getByRole("link", { name: "Get started" }).last().click();
   await expect(page.getByRole("button", { name: "Continue as Alice" })).toBeVisible();
   await page.goto("/?error=google");
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("Sign-in did not finish.");
@@ -29,6 +31,7 @@ test("Meadow follows the pointer, reveals tiles once and respects a change to re
   const eyes = page.locator(".field-bot .bot-eyes");
   await expect(eyes).toHaveCount(3);
   await expect(page.locator(".hand-line svg")).toHaveCSS("animation-name", "meadow-pencil");
+  await expect(page.locator(".home-plane .paper-plane")).toHaveCSS("animation-name", "meadow-flight");
   const gaze = () => eyes.evaluateAll(nodes => nodes.map(node => Math.sign(parseFloat(getComputedStyle(node).translate))));
   await expect(async () => {
     await page.mouse.move(50, 300);
@@ -42,6 +45,7 @@ test("Meadow follows the pointer, reveals tiles once and respects a change to re
   await revealTile();
   await expect(tile).toHaveAttribute("data-arrived", "");
   await expect(tile).toHaveCSS("animation-name", "meadow-rise");
+  await expect(tile.locator(".doodle").first()).toHaveCSS("animation-name", "meadow-pop");
   await tile.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(tile).not.toBeInViewport();
@@ -55,6 +59,28 @@ test("Meadow follows the pointer, reveals tiles once and respects a change to re
   await expect(eyes.first()).toHaveCSS("animation-name", "none");
   await expect(tile).not.toHaveAttribute("data-arrived");
   await expect(page.locator(".hand-line svg")).toHaveCSS("animation-name", "none");
+  await expect(page.locator(".home-plane .paper-plane")).toHaveCSS("animation-name", "none");
+});
+
+test("the Meadow hero fills the first phone screen and keeps the artwork clear of the actions", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [[320, 568], [375, 667], [390, 844], [430, 932], [460, 1000]]) {
+    await page.setViewportSize({ width, height });
+    const layout = await page.evaluate(() => {
+      const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      return {
+        hero: Math.round(rect(".meadow-sky").height),
+        skyGap: rect("h1").top - Math.max(rect(".home-plane").bottom, rect(".home-sun").bottom),
+        fieldGap: rect(".field-bot.marigold").top - rect(".home-actions").bottom,
+        bottom: rect(".panorama").bottom,
+      };
+    });
+    expect(layout.hero).toBe(height);
+    expect(layout.skyGap).toBeGreaterThan(0);
+    expect(layout.fieldGap).toBeGreaterThan(0);
+    expect(layout.bottom).toBeLessThanOrEqual(height);
+  }
 });
 
 test("Meadow has working examples and mobile navigation", async ({ page }) => {
@@ -65,6 +91,7 @@ test("Meadow has working examples and mobile navigation", async ({ page }) => {
   await sky.click();
   await expect(sky).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Open menu" }).click();
+  await expect(page.getByRole("link", { name: "GitHub" })).toBeVisible();
   await page.getByRole("link", { name: "Meet the bots" }).click();
   await page.getByRole("link", { name: "Try the Research bot" }).click();
   await page.getByRole("button", { name: "Show the details" }).click();
@@ -95,7 +122,7 @@ test("Meadow fits phones, tablets and desktop", async ({ page }) => {
       return { width: document.documentElement.scrollWidth, overflow: [...overflow, ...clipped].map(el => el.getAttribute("aria-label") ?? el.textContent) };
     })).toEqual({ width, overflow: [] });
   }
-  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await page.getByRole("link", { name: "Get started" }).first().click();
   await expect(page).toHaveURL(/\/sign-in$/);
 });
 

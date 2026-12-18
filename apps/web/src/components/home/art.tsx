@@ -1,4 +1,5 @@
 /** The same silhouettes as the chat picker, with pen-and-pencil props for each job. */
+import { type CSSProperties, useId } from "react";
 import { avatarDefinition } from "@bindu/contracts/avatar";
 
 export type Character = "mango" | "marigold" | "summit";
@@ -95,13 +96,21 @@ export function PencilDefs() {
   </svg>;
 }
 
+/** Use the same curve for the dashed trail, its reveal mask, and the plane's flight. */
 export function Plane() {
+  const trail = useId();
+  const route = "M2 80C45 106 105 93 106 59C107 34 70 44 79 68C91 102 141 71 165 48";
   return <svg className="sky-plane" aria-hidden viewBox="0 0 242 115" fill="none" strokeWidth="2.2">
-    <path strokeDasharray="6 7" d="M2 80C45 106 105 93 106 59C107 34 70 44 79 68C91 102 141 71 165 48"/>
-    <path d="M149 34L225 7L192 62L180 50L168 62L165 42Z" fill="var(--color-sheet)"/>
-    <path d="M149 34L225 7L165 42Z" fill="var(--poppy)"/>
-    <path d="M165 42L225 7L173 48L168 62ZM168 62L173 48L180 50Z" fill="var(--periwinkle)" />
-    <path d="M228 4l7-3m-4 10 9 1m-12 6 4 4M173 48l19 14" strokeWidth="1.5"/>
+    <mask id={trail}>
+      <path className="flight-trace" stroke="white" strokeWidth="6" pathLength="1" d={route}/>
+    </mask>
+    <path strokeDasharray="6 7" d={route} mask={`url(#${trail})`}/>
+    <g className="paper-plane" style={{ "--route": `path("${route}")` } as CSSProperties}>
+      <path d="M149 34L225 7L192 62L180 50L168 62L165 42Z" fill="var(--color-sheet)"/>
+      <path d="M149 34L225 7L165 42Z" fill="var(--poppy)"/>
+      <path d="M165 42L225 7L173 48L168 62ZM168 62L173 48L180 50Z" fill="var(--periwinkle)" />
+      <path d="M228 4l7-3m-4 10 9 1m-12 6 4 4M173 48l19 14" strokeWidth="1.5"/>
+    </g>
   </svg>;
 }
 

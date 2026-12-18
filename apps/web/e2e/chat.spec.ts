@@ -230,7 +230,7 @@ test("fixture inbox connection persists, and sign-out protects the conversation 
   await panel.getByRole("button", { name: "Close connections" }).click();
   await page.getByRole("button", { name: "Profile" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
-  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Get started" }).first()).toBeVisible();
   await page.goto(address);
   await expect(page.getByRole("button", { name: "Continue as Alice" })).toBeVisible();
 });
