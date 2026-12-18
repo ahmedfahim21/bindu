@@ -1,5 +1,7 @@
 "use client";
-/** Companion's simple sign-in layout, adapted to Bindu's explicit auth modes. */
+/** Keep each sign-in method behind its configured auth mode. */
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { useActionState } from "react";
 import { signInFixture, signInWithGoogle, signInWithPassword } from "@/app/auth/actions";
 import type { AuthMode } from "@/lib/supabase/gate";
@@ -9,8 +11,9 @@ import { ThemeToggle } from "./theme-toggle";
 import { Landscape } from "./bindu-art";
 import { BotAvatar } from "./bot-avatar";
 
-export function Landing({ mode, notice, passwordTestEnabled }: { mode: AuthMode; notice?: string; passwordTestEnabled: boolean }) {
+export function SignIn({ mode, notice, passwordTestEnabled }: { mode: AuthMode; notice?: string; passwordTestEnabled: boolean }) {
   return <main className="flex min-h-svh flex-col items-center justify-center px-4 py-16">
+    <Link href="/" className="absolute top-4 left-4 flex min-h-11 items-center gap-2 px-2 text-sm hover:underline"><ArrowLeft size={16} /> Back home</Link>
     <div className="absolute top-4 right-4"><ThemeToggle /></div>
     <div className="flex w-full max-w-sm flex-col items-center">
       <div aria-hidden className="flex items-end justify-center gap-2">

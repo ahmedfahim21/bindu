@@ -75,3 +75,37 @@
   --bubble: oklch(26% 0.012 305);
   --composer-shadow: 0 3px 0 var(--ink-soft);
 }
+
+/* Doodle illustrations use a fixed set of pencil colors on light paper, even in dark mode. */
+.bindu-home {
+  --color-page: oklch(98.9% 0.011 92);
+  --color-sheet: oklch(99.8% 0.003 87);
+  --color-pen: oklch(20% 0.012 265);
+  --color-body: oklch(36% 0.016 266);
+  --color-blue: oklch(50% 0.213 264);
+  --color-sky: oklch(92% 0.05 242);
+  --color-pink: oklch(91% 0.056 20);
+  --color-night: oklch(26% 0.075 268);
+  --color-shadow: oklch(21% 0.045 265 / 13%);
+  --color-rule: oklch(23% 0.012 256 / 19%);
+  --pencil: oklch(21% 0.012 42);
+  --butter: oklch(85% 0.169 86);
+  --lemon: oklch(93% 0.12 98);
+  --denim: oklch(62% 0.2 256);
+  --periwinkle: oklch(79% 0.101 253);
+  --lilac: oklch(73% 0.16 298);
+  --poppy: oklch(70% 0.2 33);
+  --tangerine: oklch(76% 0.168 48);
+  --leaf: oklch(69% 0.127 146);
+  --field: oklch(89.5% 0.094 119);
+  --mint: oklch(82% 0.097 154);
+  --space-xl: 2rem;
+  --space-2xl: 3rem;
+  --space-3xl: 4rem;
+  --space-section: clamp(4.5rem, 9vw, 9rem);
+  --text-hero: clamp(3.1rem, 7.15vw, 7.5rem);
+  --text-title: clamp(2.25rem, 4.75vw, 5rem);
+  --radius-pill: 100rem;
+  --dur-change: 260ms;
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+}

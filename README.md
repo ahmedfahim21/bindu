@@ -29,7 +29,7 @@ pnpm --filter @bindu/providers exec playwright install chromium
 pnpm dev:fixture
 ```
 
-- Open [localhost:3000](http://localhost:3000) and pick a test account. This mode uses demo data and needs no API keys.
+- Open [localhost:3000](http://localhost:3000) and select **Get started**, then pick a test account. This mode uses demo data and needs no API keys.
 - For live development sign-in, export the Supabase settings from [.env.example](.env.example), use a pre-created email/password account, and run `pnpm dev`.
 - To use the live model, set `BINDU_MODEL_PROVIDER=sarvam` and export `SARVAM_API_KEY`. See the [runtime notes](docs/runtime-gate.md) and [provider setup](packages/providers/README.md).
 - Set `BINDU_WEEKLY_TOKEN_LIMIT` on the API to a positive integer (default 4,000,000) or `unlimited`. Each account has its own rolling seven-day allowance. Profile → Usage shows rounded percentages of the weekly allowance. Provider-reported input (including cached context) and output stay server-side. Tracking starts with new calls. Calls already underway can exceed the allowance, and interrupted calls without a usage report cannot be counted.

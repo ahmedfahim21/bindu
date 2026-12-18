@@ -8,15 +8,18 @@ redirect=$(curl --silent --show-error --max-time 15 --output /dev/null --write-o
 [[ "$redirect" == "$origin/" ]] || { echo 'HTTP did not redirect to the configured HTTPS origin' >&2; exit 1; }
 curl --fail --silent --show-error --max-time 15 "$origin/api/health" >/dev/null
 landing=$(curl --fail --silent --show-error --max-time 15 "$origin/")
-[[ "$landing" == *'Sign in with Google'* ]] ||
-  { echo 'Production landing page is missing Google sign-in' >&2; exit 1; }
+[[ "$landing" == *'href="/sign-in"'* && "$landing" != *'type="password"'* ]] ||
+  { echo 'Public landing page must link to sign-in and omit password fields' >&2; exit 1; }
+signin=$(curl --fail --silent --show-error --max-time 15 "$origin/sign-in")
+[[ "$signin" == *'Sign in with Google'* ]] ||
+  { echo 'Production sign-in page is missing Google sign-in' >&2; exit 1; }
 if [[ "$mode" == "--password-test" ]]; then
-  [[ "$landing" == *'type="password"'* ]] || { echo 'Production test account sign-in is missing' >&2; exit 1; }
+  [[ "$signin" == *'type="password"'* ]] || { echo 'Production test account sign-in is missing' >&2; exit 1; }
 else
-  [[ "$landing" != *'type="password"'* ]] || { echo 'Production displayed an unexpected password form' >&2; exit 1; }
+  [[ "$signin" != *'type="password"'* ]] || { echo 'Production displayed an unexpected password form' >&2; exit 1; }
 fi
 callback=$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{redirect_url}' "$origin/auth/callback")
-[[ "$callback" == "$origin/?error=google" ]] ||
+[[ "$callback" == "$origin/sign-in?error=google" ]] ||
   { echo 'OAuth callback without an authorization code did not fail closed' >&2; exit 1; }
 for path in /api/bindu/bots /api/bindu/browser/invalid /api/bindu/artifacts/invalid; do
   status=$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' "$origin$path")

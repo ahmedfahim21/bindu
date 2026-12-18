@@ -1,4 +1,4 @@
-/** Refresh auth cookies on page requests; API bearer validation belongs to Bindu API. */
+/** Refresh auth cookies for sign-in and chat. The public homepage needs no session. */
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { authMode, supabaseConfig } from "@/lib/supabase/gate";
@@ -20,4 +20,4 @@ export async function proxy(request: NextRequest) {
   try { await supabase.auth.getClaims(); } catch { /* Pages handle signed-out state. */ }
   return response;
 }
-export const config = { matcher: ["/((?!api/|auth/|_next/|nice-dcv-web-client-sdk/|recording-player/|favicon.ico|bindu.svg).*)"] };
+export const config = { matcher: ["/sign-in", "/bots/:path*"] };

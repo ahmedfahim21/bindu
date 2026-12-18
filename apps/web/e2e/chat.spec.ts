@@ -12,7 +12,7 @@ async function capture(target: Page | Locator, name: string) {
 }
 
 async function signIn(page: Page, user = "Alice") {
-  await page.goto("/");
+  await page.goto("/sign-in");
   await page.getByRole("button", { name: `Continue as ${user}` }).click();
   await expect(page.getByRole("navigation", { name: "Bots" })).toBeVisible();
 }
@@ -230,7 +230,7 @@ test("fixture inbox connection persists, and sign-out protects the conversation 
   await panel.getByRole("button", { name: "Close connections" }).click();
   await page.getByRole("button", { name: "Profile" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
-  await expect(page.getByRole("button", { name: "Continue as Alice" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Get started" }).first()).toBeVisible();
   await page.goto(address);
   await expect(page.getByRole("button", { name: "Continue as Alice" })).toBeVisible();
 });
@@ -369,7 +369,7 @@ test("only the hovered avatar reacts across sign-in, bot list, chat and schedule
   // Disable idle bobbing and blinking so only a targeted gaze changes the bitmap.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 320, height: 700 });
-  await page.goto("/");
+  await page.goto("/sign-in");
   const signInAvatars = page.locator("main [data-shape]");
   await expect(page.locator(".bindu-mark")).toHaveCSS("background-image", /bindu\.svg/);
   await expect(signInAvatars).toHaveCount(2);

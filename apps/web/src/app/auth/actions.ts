@@ -30,10 +30,10 @@ export async function signInWithPassword(_previous: SignInState, data: FormData)
   } catch {
     return { error: "Sign-in is not available." };
   }
-  redirect("/");
+  redirect("/bots");
 }
 export async function signInWithGoogle() {
-  if (authMode() !== "oauth") redirect("/");
+  if (authMode() !== "oauth") redirect("/sign-in");
   let destination: string | null = null;
   try {
     const supabase = await createClient();
@@ -43,13 +43,13 @@ export async function signInWithGoogle() {
     });
     if (!error) destination = data.url;
   } catch { /* Redirect to a generic configuration error below. */ }
-  redirect(destination ?? "/?error=google");
+  redirect(destination ?? "/sign-in?error=google");
 }
 export async function signInFixture(data: FormData) {
   const user = data.get("user");
-  if (typeof user !== "string" || !fixtureAccount(user)) redirect("/");
+  if (typeof user !== "string" || !fixtureAccount(user)) redirect("/sign-in");
   (await cookies()).set(fixtureCookie, user, { httpOnly: true, sameSite: "lax", secure: publicOrigin().protocol === "https:", path: "/" });
-  redirect("/");
+  redirect("/bots");
 }
 export async function signOut() {
   if (authMode() === "fixture") (await cookies()).delete(fixtureCookie);
