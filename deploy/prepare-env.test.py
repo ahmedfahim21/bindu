@@ -1,4 +1,6 @@
 import importlib.util
+import json
+from unittest.mock import patch
 import os
 from pathlib import Path
 import stat
@@ -18,6 +20,19 @@ class PrepareEnvTest(unittest.TestCase):
         for value in ("private\nsecret", "'secret", "", None):
             with self.assertRaisesRegex(ValueError, "^Missing or unsupported value for KEY$"):
                 module.dotenv({"KEY": value})
+
+    def test_push_key_is_optional_and_forwarded_to_the_private_environment(self):
+        args = ["prepare-env", "--secret-arn", "secret", "--region", "region", "--browser-id", "id",
+                "--artifacts-bucket", "files", "--rivet-bucket", "rivet", "--log-group", "logs"]
+        secret = {name: "fixture" for name in module.SECRET_KEYS}
+        with patch("sys.argv", args), patch.object(module.subprocess, "run") as fetch, patch.object(module, "write_private") as write:
+            fetch.return_value.stdout = json.dumps(secret)
+            module.main()
+            self.assertNotIn("VAPID", write.call_args.args[1])
+            secret["BINDU_VAPID_PRIVATE_KEY"] = "test-value"
+            fetch.return_value.stdout = json.dumps(secret)
+            module.main()
+            self.assertIn("BINDU_VAPID_PRIVATE_KEY='test-value'", write.call_args.args[1])
 
     def test_private_atomic_file(self):
         with tempfile.TemporaryDirectory() as parent:

@@ -1,3 +1,4 @@
+import { armPush, deliverPush, deviceFor, newPushState, removeDevice, subscribe, type subscriptionInput } from "./push.js";
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { actor, setup } from "rivetkit";
@@ -43,11 +44,15 @@ function finishUsage(c: {
 export const owner = actor({
   state: newOwnerState(),
   db: db(),
-  vars: { usageBuffer: {} as UsageBuffer, activeBots: {} as Record<string,true>, decidingRuns: {} as Record<string,true> },
+  vars: {
+    sendingPush: false, nextPushAt: 0, viewed: {} as Record<string,number>,
+    usageBuffer: {} as UsageBuffer, activeBots: {} as Record<string,true>, decidingRuns: {} as Record<string,true>,
+  },
   options: { actionTimeout: 180_000 },
   onWake: async (c) => {
     // Migrate fixture actors created prior to harness selection without changing
     // the model assigned to an existing conversation.
+    c.state.push ??= newPushState();
     c.state.usage ??= [];
     // Preserve separate charges in development actors created before receipt IDs.
     for (const receipt of c.state.usage) receipt.id ??= randomUUID();
@@ -73,12 +78,30 @@ export const owner = actor({
         c.log.error({msg:"UsageAccountingFailed", runId:id});
       });
     }
+    await armPush(c);
     await reconcileSchedules(c);
     if (c.state.runs.some((run) => run.status === "queued")) {
       await c.schedule.after(100, "pump");
     }
   },
   actions: {
+    hasPush: (c, endpoint: string) => !!deviceFor(c.state.push, endpoint),
+    subscribePush: async (c, subscription: z.infer<typeof subscriptionInput>) => {
+      if (!subscribe(c.state.push, subscription)) return false;
+      await c.saveState({ immediate: true });
+      return true;
+    },
+    unsubscribePush: async (c, endpoint: string) => {
+      const device = deviceFor(c.state.push, endpoint);
+      if (device) {
+        removeDevice(c.state.push, device);
+        await c.saveState({ immediate: true });
+      }
+    },
+    // A newer run or a wake may already have replaced this alarm.
+    deliverPush: async (c, due: number) => {
+      if (due === c.vars.nextPushAt) await deliverPush(c);
+    },
     usage: (c) => usageSnapshot(c.state, Date.now(), undefined, c.vars.usageBuffer),
     canDictate: (c, botId: string) => c.state.bots.some(bot => bot.id === botId)
       ? hasAllowance(c.state, c.vars.usageBuffer) : null,
@@ -105,8 +128,11 @@ export const owner = actor({
       return bot;
     },
     screen: (c, botId: string) => botScreen(c.state, botId),
-    runs: (c, botId: string) => c.state.bots.some((bot) => bot.id === botId)
-      ? c.state.runs.filter((run) => run.botId === botId) : null,
+    runs: (c, botId: string, visible = false) => {
+      if (!c.state.bots.some(bot => bot.id === botId)) return null;
+      if (visible) c.vars.viewed[botId] = c.state.nextEventId - 1;
+      return c.state.runs.filter(run => run.botId === botId);
+    },
     createRun: async (c, botId: string, prompt: string, imageIds?: string[]) => {
       if (!c.state.bots.some((bot) => bot.id === botId)) return null;
       const run = enqueue(c.state, botId, prompt, imageIds);
@@ -169,6 +195,7 @@ export const owner = actor({
               break;
           }
           await c.saveState({immediate:true});
+          await armPush(c);
           await c.schedule.after(10, "pump");
           return pending;
         } finally {
@@ -179,6 +206,8 @@ export const owner = actor({
       if (!approval) return null;
       emit(c.state, run.id, { type: "text", text: approved ? "Approved action completed." : "Action denied; nothing was executed." });
       setStatus(c.state, run, "completed");
+      await c.saveState({ immediate: true });
+      await armPush(c);
       await c.schedule.after(10, "pump");
       return approval;
     },
@@ -347,6 +376,7 @@ export const owner = actor({
         try {
           if (terminal(run.status)) c.log.info({msg:"Run ended",runId:run.id,status:run.status});
           await c.saveState({ immediate: true });
+          await armPush(c);
           if (meter) await finishUsage(c, run.id, 0, meter.reconcile);
         } finally {
           delete c.vars.activeBots[run.botId];

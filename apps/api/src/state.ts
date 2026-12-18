@@ -1,3 +1,4 @@
+import { newPushState, queuePush, type PushState } from "./push.js";
 import { randomUUID } from "node:crypto";
 import type { Approval, QuestionAnswer, Bot, BotScreen, Run, RunEvent, RunStatus, Schedule, ScheduleReceipt } from "../../../packages/contracts/src/index.js";
 
@@ -5,6 +6,7 @@ export type UsageReceipt = { id: string; at: number; botId: string; input: numbe
 
 /** One owner's durable state. Actor keys are derived from verified identities. */
 export type OwnerState = {
+  push: PushState;
   usage: UsageReceipt[];
   /** Recover a turn from Pi history or a standalone dictation from its receipt. */
   usagePending: Record<string, { attempt: number; retryAt?: number } & (
@@ -25,6 +27,7 @@ export type OwnerState = {
 };
 
 export const newOwnerState = (): OwnerState => ({
+  push: newPushState(),
   usage: [], usagePending: {}, bots: [], runs: [], events: [], approvals: [], schedules: [], receipts: [], nextEventId: 1, botEngines: {}, baseByRun: {},
 });
 
@@ -55,6 +58,7 @@ export function botScreen(state: OwnerState, botId: string): BotScreen | null {
 export function setStatus(state: OwnerState, run: Run, status: RunStatus) {
   run.status = status;
   emit(state, run.id, { type: "status", status });
+  queuePush(state, run);
 }
 
 export function enqueue(state: OwnerState, botId: string, prompt: string, imageIds?: string[]): Run {

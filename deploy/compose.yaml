@@ -12,6 +12,7 @@ services:
       BINDU_MODEL_PROVIDER: fixture
       BINDU_BROWSER_PROVIDER: local
       BINDU_TOOL_PROVIDER: fixture
+      BINDU_VAPID_PRIVATE_KEY: ${BINDU_VAPID_PRIVATE_KEY:-}
       BINDU_API_PORT: "3001"
       RIVETKIT_STORAGE_PATH: /var/lib/bindu/rivet
       BINDU_PROVIDER_DATA_DIR: /var/lib/bindu/providers

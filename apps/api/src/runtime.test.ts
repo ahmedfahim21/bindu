@@ -11,6 +11,11 @@ import { registry } from "./actor.js";
 import { createHandler } from "./http.js";
 import type { Bot, Run, RunEvent, Schedule, PlanUsage } from "@bindu/contracts";
 
+// Never contact a push provider from the local actor suite.
+vi.mock("web-push", async importOriginal => ({
+  ...await importOriginal<typeof import("web-push")>(), sendNotification: vi.fn(),
+}));
+
 let client: ReturnType<typeof createClient<typeof registry>>;
 let handler: ReturnType<typeof createHandler>;
 let storage: string;
@@ -353,3 +358,31 @@ test("dictation charges only the owning bot before send and respects the weekly 
     expect(await actor.runs(bot.id)).toEqual([]);
   } finally { vi.unstubAllEnvs(); }
 });
+
+test("Rivet retries a background push without a client or another bot turn", async () => {
+  const { generateVAPIDKeys, sendNotification } = await import("web-push");
+  const keys = generateVAPIDKeys();
+  vi.stubEnv("BINDU_VAPID_PRIVATE_KEY", keys.privateKey);
+  const endpoint = "https://web.push.apple.com/test";
+  const subscription = { endpoint, keys: { auth: Buffer.alloc(16).toString("base64url"), p256dh: keys.publicKey } };
+  const send = vi.mocked(sendNotification);
+  send.mockRejectedValueOnce({statusCode:503}).mockResolvedValue({statusCode:201, headers:{}, body:""});
+  try {
+    expect(await parsed(await request("push"))).toEqual({publicKey:keys.publicKey});
+    expect((await request("push","POST",{...subscription, endpoint:"https://localhost/test"})).status).toBe(400);
+    expect((await request("push","POST",subscription)).status).toBe(204);
+    expect(await parsed(await request("push/status","POST",{endpoint},"fixture-bob"))).toEqual({subscribed:false});
+    expect((await request("push","DELETE",{endpoint},"fixture-bob")).status).toBe(204);
+    const bot = await parsed<Bot>(await request("bots","POST",{name:"Notify"}));
+    const path = "bots/"+bot.id+"/runs";
+    const run = await parsed<Run>(await request(path,"POST",{prompt:"private message"}));
+    await expect.poll(() => send.mock.calls.length, {timeout:22_000}).toBe(2);
+    expect(send.mock.calls[0][1]).toEqual(send.mock.calls[1][1]);
+    expect(send.mock.calls[0][1]).not.toContain("private message");
+    expect(await parsed(await request(path))).toEqual([{...run, status:"completed"}]);
+  } finally {
+    await request("push","DELETE",{endpoint});
+    vi.unstubAllEnvs();
+    send.mockReset();
+  }
+}, 30_000);

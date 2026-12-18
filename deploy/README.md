@@ -144,3 +144,11 @@ Check the API logs for these events.
 
 - Look for `UsageAccountingFailed` after three consecutive failures or a scheduling failure. Check Rivet storage and scheduler health. A pending marker survives until the accounting save succeeds.
 - Look for `UsageReportMissing` when a completed provider response has no usable counts. Verify provider usage reporting. Never replay a user request to reconstruct usage.
+
+## Optional Web Push
+
+Generate a stable VAPID key pair once per environment with `pnpm --filter @bindu/api exec web-push generate-vapid-keys` in a private terminal. Store only the private key as `BINDU_VAPID_PRIVATE_KEY` in the existing Secrets Manager JSON secret. Keep the value out of logs and build arguments. The API derives the public key at runtime. A key change requires devices to subscribe again. Leave the field absent to disable push. No additional AWS services are required.
+
+Allow outbound HTTPS to the browser push services listed in [push.ts](../apps/api/src/push.ts). The owner Actor stores device subscriptions and pending deliveries. It retries timeouts, rate limits and temporary server failures up to five times, with jitter and any longer `Retry-After` delay. Scheduled results expire after six hours and other alerts after a day. On wake the Actor schedules outstanding work again. A provider accepting the message ends retries. This does not confirm display. A timeout after acceptance can cause a duplicate, so retries use a stable topic and notification tag.
+
+Look for `PushScheduleFailed` and `PushDeliveryFailed` in API logs. Check signing configuration for authentication errors. Expired subscriptions are removed automatically. To verify Apple and Google delivery, use a signed-in device on each platform, enable notifications and schedule a short task. Leave the conversation, check that the alert opens the correct bot and disable notifications afterward.

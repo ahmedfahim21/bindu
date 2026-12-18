@@ -1,3 +1,6 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { generateVAPIDKeys } from "web-push";
+import { vapidDetails } from "./push.js";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { Readable } from "node:stream";
@@ -19,6 +22,18 @@ if (process.env.BINDU_AUTH_MODE !== "fixture" && (!process.env.NEXT_PUBLIC_SUPAB
   throw new Error("Supabase authentication configuration missing");
 }
 process.env.RIVETKIT_STORAGE_PATH ??= resolve(".rivet");
+// Keep local fixture subscriptions working across restarts without requiring production secrets.
+if (process.env.BINDU_AUTH_MODE === "fixture" && !process.env.BINDU_VAPID_PRIVATE_KEY) {
+  const path = resolve(process.env.RIVETKIT_STORAGE_PATH, "fixture-vapid.key");
+  await mkdir(process.env.RIVETKIT_STORAGE_PATH, { recursive: true });
+  try {
+    await writeFile(path, generateVAPIDKeys().privateKey, { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+  process.env.BINDU_VAPID_PRIVATE_KEY = await readFile(path, "utf8");
+}
+vapidDetails(); // Validate the optional signing key before serving traffic.
 await registry.startAndWait();
 const config = registry.parseConfig();
 const client = createClient<typeof registry>({ endpoint: config.endpoint, token: config.token, namespace: config.namespace });

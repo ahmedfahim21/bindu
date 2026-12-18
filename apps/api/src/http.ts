@@ -1,3 +1,4 @@
+import { pushEndpoint, subscriptionInput, vapidDetails } from "./push.js";
 import { chatImages, ProviderError } from "@bindu/providers";
 import { imageMessage } from "./chat-images.js";
 import { type Client } from "rivetkit";
@@ -110,6 +111,25 @@ export function createHandler(client: Client<typeof registry>, provider?: Provid
       const path = url.pathname.split("/").slice(3);
       const [resource, botId, sub, id, action, itemId] = path;
       const method = request.method;
+      if (resource === "push") {
+        if (path.length === 1 && method === "GET") return json({ publicKey: vapidDetails()?.publicKey ?? null });
+        if (path.length === 2 && botId === "status" && method === "POST") {
+          const { endpoint } = await body(request, z.object({ endpoint: pushEndpoint }));
+          return json({ subscribed: await owner.hasPush(endpoint) });
+        }
+        if (path.length === 1 && method === "POST") {
+          if (!vapidDetails()) return json({ error: "Push notifications are not configured." }, 503);
+          const subscription = await body(request, subscriptionInput);
+          if (!await owner.subscribePush(subscription)) return json({ error: "Too many registered devices." }, 409);
+          return new Response(null, { status: 204 });
+        }
+        if (path.length === 1 && method === "DELETE") {
+          const { endpoint } = await body(request, z.object({ endpoint: pushEndpoint }));
+          await owner.unsubscribePush(endpoint);
+          return new Response(null, { status: 204 });
+        }
+        return notFound();
+      }
       if (resource === "usage" && path.length === 1 && method === "GET") return json(planUsage(await owner.usage()));
       const respond = (result: unknown, status = 200) => result == null ? notFound() : json(result, status);
       if (resource === "bots") {
@@ -143,7 +163,7 @@ export function createHandler(client: Client<typeof registry>, provider?: Provid
         }
         if (sub === "runs") {
           if (path.length === 3) {
-            if (method === "GET") return respond(await owner.runs(botId));
+            if (method === "GET") return respond(await owner.runs(botId, request.headers.get("x-bindu-visible") === "1"));
             if (method === "POST") {
               if (request.headers.get("content-type")?.startsWith("multipart/form-data")) {
                 if (!(await owner.bots()).some(bot => bot.id === botId)) return notFound();
