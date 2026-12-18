@@ -5,7 +5,8 @@ test("home leads to sign-in and keeps authenticated visits in chat", async ({ pa
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("team of bots");
   await expect(page.getByRole("navigation", { name: "Landing page previews" })).toHaveCount(0);
-  await expect(page.locator("form")).toHaveCount(0);
+  await expect(page.locator('input[type="password"], input[type="email"]')).toHaveCount(0);
+  await expect(page.getByRole("form", { name: "Answer question" })).toBeVisible();
   await page.getByRole("link", { name: "Get started" }).first().click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await page.getByRole("link", { name: "Back home" }).click();
@@ -33,7 +34,7 @@ test("the three Doodle previews have working examples and mobile navigation", as
   await expect(page.getByText(/Clay and firing/)).toBeVisible();
   await page.getByRole("button", { name: /Sort my inbox/ }).click();
   await page.getByRole("button", { name: "Draft a reply" }).click();
-  await expect(page.getByText(/all six of us/)).toBeVisible();
+  await expect(page.getByRole("paragraph").filter({ hasText: /all six of us/ })).toBeVisible();
   await previews.getByRole("link", { name: "Postcard" }).click();
   await page.getByRole("button", { name: "Stamp the postcard" }).click();
   await expect(page.getByText("Bon voyage!")).toBeVisible();
@@ -59,10 +60,113 @@ for (const design of ["meadow", "postcard", "roll-call"]) {
           const rect = el.getBoundingClientRect();
           return rect.width && (rect.left < -1 || rect.right > innerWidth + 1);
         });
-        return { width: document.documentElement.scrollWidth, overflow: overflow.map(el => el.getAttribute("aria-label") ?? el.textContent) };
+        const clipped = Array.from(document.querySelectorAll(".bento strong, .bento strong + span"))
+          .filter(el => el.scrollWidth > el.clientWidth + 1);
+        return { width: document.documentElement.scrollWidth, overflow: [...overflow, ...clipped].map(el => el.getAttribute("aria-label") ?? el.textContent) };
       })).toEqual({ width, overflow: [] });
     }
     await page.getByRole("link", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(/\/sign-in$/);
   });
 }
+
+test("demo conversations keep their answers, approvals and schedules locally", async ({ page }) => {
+  const calls: string[] = [];
+  page.on("request", request => {
+    if (request.url().includes("/api/bindu/") || request.method() === "POST") calls.push(request.url());
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Try the demo" }).click();
+  const demo = page.getByRole("region", { name: "Interactive Bindu demo" });
+  const button = (name: string) => demo.getByRole("button", { name, exact: true });
+  await button("Gmail replies").click();
+  await button("Google Calendar").click();
+  await button("Submit answer").click();
+  await button("Make it a morning checklist").click();
+  const meeting = demo.getByRole("checkbox", { name: /portfolio review/ });
+  await meeting.check();
+  const routine = demo.getByRole("switch", { name: "Morning brief" });
+  await routine.click();
+  await expect(demo.getByText("Paused")).toBeVisible();
+  await button("Inbox schedules").click();
+  await expect(routine).toBeHidden();
+  await button("Writing buddy").click();
+  await button("Approve").click();
+  await expect(demo.getByRole("paragraph").filter({ hasText: /Draft saved for review/ })).toBeVisible();
+  await button("Inbox").click();
+  await expect(meeting).toBeChecked();
+  await expect(routine).not.toBeChecked();
+  await button("Reset").click();
+  await expect(routine).toBeChecked();
+  await button("Writing buddy").click();
+  await button("Deny").click();
+  await expect(demo.getByRole("paragraph").filter({ hasText: /No draft saved/ })).toBeVisible();
+  expect(calls).toEqual([]);
+});
+
+test("mobile visitors can switch bots, hand a browser back and borrow prompts", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?design=postcard#demo");
+  const demo = page.getByRole("region", { name: "Interactive Bindu demo" });
+  await demo.getByRole("button", { name: "Choose a bot" }).click();
+  await demo.getByRole("button", { name: "Study partner", exact: true }).click();
+  await demo.getByRole("button", { name: "La cuenta, por favor" }).click();
+  await expect(demo.getByRole("paragraph").filter({ hasText: /Exactly!/ })).toBeVisible();
+  await demo.getByRole("button", { name: "Study partner schedules" }).click();
+  await demo.getByRole("switch").click();
+  await demo.getByRole("link", { name: "Try browser control" }).click();
+  const screen = page.getByRole("region", { name: "Browser handoff demo" });
+  const seat = screen.getByRole("button", { name: "Seat B1" });
+  await expect(seat).toBeDisabled();
+  await screen.getByRole("button", { name: "Take control" }).click();
+  await expect(screen.getByRole("button", { name: "Seat B3" })).toBeDisabled();
+  await seat.click();
+  await screen.getByRole("button", { name: "Seat B2" }).click();
+  await screen.getByRole("button", { name: "Hand back" }).click();
+  await expect(screen.getByText(/B1 and B2/)).toBeVisible();
+  await expect(seat).toBeDisabled();
+  await screen.getByRole("button", { name: "Replay" }).click();
+  await expect(screen.getByText("C3 + C4")).toBeVisible();
+  for (const category of ["Learning", "Home", "Work", "Weekends"]) {
+    await page.getByRole("button", { name: category, exact: true }).click();
+    await expect(page.getByRole("button", { name: /Copy prompt for/ })).toHaveCount(3);
+  }
+  await page.getByRole("button", { name: /Copy prompt for Watch for cancellations/ }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Saturday wheel class");
+});
+
+test("the illustrated bento leads to eight local app workflows", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/?design=meadow#features");
+  const features = page.getByRole("region", { name: "Bindu features" });
+  await expect(features.locator("a, button")).toHaveCount(6);
+  await features.getByRole("button", { name: /On a schedule/ }).click();
+  await expect(features.getByText("6 pm", { exact: true })).toBeVisible();
+  await features.getByRole("button", { name: /Ask with a photo/ }).click();
+  await expect(features.getByRole("button", { name: /Ask with a photo/ })).toHaveAttribute("aria-pressed", "true");
+  await features.getByRole("button", { name: /You decide/ }).click();
+  await expect(features.getByText("Approved")).toBeVisible();
+  await features.getByRole("link", { name: /Connected apps/ }).click();
+  await expect(page).toHaveURL(/#apps$/);
+  const apps = page.getByRole("region", { name: "App examples" });
+  const picker = apps.getByRole("group", { name: "Pick an app" });
+  const names = ["Slack", "Linear", "Google Calendar", "Notion", "Google Drive", "Google Sheets", "Gmail", "Figma"];
+  const requests: string[] = [];
+  page.on("request", request => {
+    if (request.method() !== "GET" || new URL(request.url()).pathname.startsWith("/api/")) requests.push(request.url());
+  });
+  for (const name of names) {
+    const app = picker.getByRole("button", { name, exact: true });
+    await app.click();
+    await expect(app).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => app.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+    const example = apps.locator('[aria-live="polite"]');
+    await expect(example).toContainText(name);
+    await example.getByRole("button").click();
+    await example.getByRole("button", { name: "Replay example" }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  }
+  expect(requests).toEqual([]);
+});

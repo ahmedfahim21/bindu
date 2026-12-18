@@ -5,13 +5,17 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowDown, ArrowRight, ArrowUpRight, Check, ChevronDown, Menu, Plus, X } from "lucide-react";
 import { Doodle, Hills, PencilDefs, Plane, Stamp } from "./art";
+import { ProductTour } from "./features";
+import { Cinema, PromptBook } from "./examples";
 import "./home.css";
+import "./tour.css";
+import "./features.css";
 
 const designs = { meadow: "Meadow", postcard: "Postcard", "roll-call": "Roll Call" };
 type Design = keyof typeof designs;
 const bots = [
   { id: "mango", name: "Inbox", job: "Sort my inbox", heading: "Start with what needs you.",
-    description: "Connect Gmail and ask for a morning shortlist. Your bot can flag questions in recent mail and show you a reply before you approve saving it as a draft.",
+    description: "Pull together your inbox, Slack mentions and calendar. Your bot can flag what needs an answer and show you a draft to review.",
     prompt: "What needs a reply this morning?",
     reply: "Mira needs a headcount for pottery this weekend. Everyone else has confirmed. Shall I draft a reply for six?",
     action: "Draft a reply", result: "Here’s a draft for you to review. “Hi Mira, all six of us are in for Saturday. See you there!”" },
@@ -29,9 +33,11 @@ const bots = [
 
 const questions = [
   ["What’s a Bindu bot?", "It’s a personal AI assistant you give a name, a job and a chat of its own. You can keep travel plans in one conversation and your reading list in another."],
-  ["How do I get started?", "Sign in, create a bot and give it a name. Tell it what you’d like help with in chat. If you want it to check your inbox, connect Gmail from Apps."],
+  ["How do I get started?", "Sign in, create a bot and give it a name. Tell it what you’d like help with in chat. Connect the apps it needs from the bot list."],
   ["Do I have to keep Bindu open?", "You can close the tab. Your bots keep working and scheduled tasks run when they’re due. Open the conversation to see what happened."],
   ["How do I give a bot a recurring job?", "Tell it what to do and when, like “Check the studio timetable every Friday morning.” Tap the bot’s name in chat to see or pause its schedules."],
+  ["How do apps work together?", "Connect the accounts you want to use from Apps. Then ask a bot to do something across them, like turn feedback from Slack into Linear issues or bring Notion notes to your next meeting. The examples here use sample data."],
+  ["Can I give different bots different instructions?", "Yes. Give each bot a job when you create it. Tell a travel planner to favour trains and a writing buddy to keep your drafts short. Each bot has its own conversation and schedules."],
   ["Can I see what my bot is doing?", "Open the bot’s screen to watch it browse. You can take control, make a change and hand it back. When a bot asks for your approval, you can accept or decline in chat."],
 ];
 
@@ -47,16 +53,16 @@ function Navigation({ design }: {design: Design}) {
   const [open, setOpen] = useState(false);
   return <header className="home-nav" onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
     <Brand />
-    {design !== "postcard" && <>
-      <button className="home-menu" type="button" aria-label={open ? "Close menu" : "Open menu"} aria-controls="home-links" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? <X /> : <Menu />}
-      </button>
-      <nav aria-label="Main" id="home-links" data-open={open} onClick={() => setOpen(false)}>
-        {design === "meadow" && <a href="#bots">Meet the bots</a>}
-        <a href="#how">How it works</a>
-        <a href="#faq">FAQ</a>
-      </nav>
-    </>}
+    <button className="home-menu" type="button" aria-label={open ? "Close menu" : "Open menu"} aria-controls="home-links" aria-expanded={open} onClick={() => setOpen(!open)}>
+      {open ? <X /> : <Menu />}
+    </button>
+    <nav aria-label="Main" id="home-links" data-open={open} onClick={() => setOpen(false)}>
+      {design === "meadow" && <a href="#bots">Meet the bots</a>}
+      <a href="#features">Features</a>
+      <a href="#demo">Try Bindu</a>
+      <a href="#ideas">Use cases</a>
+      <a href="#faq">FAQ</a>
+    </nav>
     <Link className="home-sign" href="/sign-in">Sign in <ArrowUpRight size={17}/></Link>
   </header>;
 }
@@ -122,7 +128,7 @@ function Meadow() {
         </button>
         <h1>Your own little<br/>team of <Underline>bots.</Underline></h1>
         <p>Ask one AI bot to sort your inbox and another to plan a trip. They keep working while you’re away.</p>
-        <div className="home-actions"><Start/><a className="how-link" href="#how">See how it works <ArrowDown size={17}/></a></div>
+        <div className="home-actions"><Start/><a className="how-link" href="#demo">Try the demo <ArrowDown size={17}/></a></div>
       </div>
       <div className="panorama" id="bots">
         <Hills />
@@ -131,6 +137,7 @@ function Meadow() {
         </a>)}
       </div>
     </div>
+    <ProductTour />
     <Day index={index} choose={choose} />
     <section className="home-section routine">
       <div className="routine-art" aria-hidden>
@@ -179,6 +186,7 @@ function Postcard() {
         </div>
       </section>
     </div>
+    <ProductTour />
     <section className="home-section trip" id="how">
       <h2>From a daydream to a day trip</h2>
       {trip.map(([heading,copy,message],i) => <article key={heading}>
@@ -212,6 +220,7 @@ function RollCall() {
       </div>
       <a href="#how" className="home-start">Try {bot.name} <ArrowDown size={19}/></a>
     </div>
+    <ProductTour />
     <section className="home-section roll-job" id="how">
       <div><h2>{bot.heading}</h2><p>{bot.description}</p><Start /></div>
       <Exchange key={selected} index={selected}/>
@@ -247,6 +256,8 @@ export function HomePage({design, preview}: {design: Design; preview?: boolean})
   return <main className={`bindu-home ${design}`} id="top">
     <PencilDefs/>
     {design === "meadow" ? <Meadow/> : design === "postcard" ? <Postcard/> : <RollCall/>}
+    <Cinema/>
+    <PromptBook/>
     <Questions/><Close design={design}/>
     {preview && <nav className="designs" aria-label="Landing page previews">
       {Object.entries(designs).map(([value, label]) =>
