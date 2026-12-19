@@ -1,6 +1,6 @@
 import { defineExtension, defineTool, defineSignal } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
-import { ProviderError, type ConnectionService } from "@bindu/providers";
+import { ProviderError, type RunContext, type ConnectionService } from "@bindu/providers";
 import type { ManagedApp, UserQuestion } from "@bindu/contracts";
 
 export const userAnswer = defineSignal({
@@ -18,7 +18,7 @@ const sleep = () => ({kind: "sleep" as const, signals: [userAnswer.key("reply")]
 const failure = (cause: unknown) => ({...text(cause instanceof ProviderError ? cause.message : "App unavailable or invalid input."), isError: true});
 
 /** Give Pi a bounded discovery surface. Only Bindu can choose credentials and signal a paused tool. */
-export function appTools(service: ConnectionService, owner: string, runId: string, cancelled: () => boolean, allowed: () => boolean) {
+export function appTools(service: ConnectionService, owner: string, runId: string, cancelled: () => boolean, allowed: () => boolean, context?: RunContext) {
   const catalog = service.catalog!;
   const blocked = () => ({...text("Managed apps are disabled during browser work."), isError: true});
   return defineExtension({name: "bindu-apps", tools: [
@@ -78,7 +78,7 @@ export function appTools(service: ConnectionService, owner: string, runId: strin
           // A connection and an approval must have separate durable question IDs.
           if (choice === "Connected") return text("Connection ready. Call app_execute again with the original action.");
           const decision = choice === "Approve" ? "approve" : choice === "Deny" ? "deny" : undefined;
-          const result = await service.execute(owner, tool, input, runId, String(api.taskId), decision);
+          const result = await service.execute(owner, tool, input, runId, String(api.taskId), decision, context, cancelled);
           if ("result" in result) return text(result.result);
           if (result.connect) await api.details(connectionQuestion([result.connect]), ctx);
           else await api.details({question: result.title, apps: [result.app], action: result.action, options: ["Approve","Deny"], multiple: false}, ctx);

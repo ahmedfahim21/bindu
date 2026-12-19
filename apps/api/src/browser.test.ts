@@ -137,3 +137,31 @@ test("managed app tools check browser state on every call, including after a res
   await tools.find(tool => tool.name === "find_apps")!.execute(input, api, context);
   expect(apps).toHaveBeenCalledOnce();
 });
+
+test.each(["allow","deny","changed"])("browser dispatch requires one matching claim (%s)",async decision => {
+  vi.stubEnv("BINDU_APPROVAL_HOOK_URL","https://example.invalid/hook");
+  vi.stubEnv("BINDU_APPROVAL_HOOK_SECRET","fixture");
+  const send = vi.fn(async (_url: URL, _init: RequestInit)=>Response.json({
+    decision, approvalId:"12345678-1234-1234-1234-123456789abc",
+  }));
+  vi.stubGlobal("fetch",send);
+  try {
+    const {state,run,id} = pending();
+    const command = {action:"click",ref:"e1"} as const;
+    const call = {invocationId:"task",ownerId:"owner",runId:run.id,botId:run.botId,origin:"conversation" as const,
+      tool:"browser.click",connectionId:"session",toolVersion:"1",arguments:{command,stamp:"exact",preview:"site"}};
+    state.browsing![run.id].external = call;
+    decideBrowser(state,run,id,true);
+    setStatus(state,run,"running");
+    const automate = vi.fn().mockResolvedValue({page:{digest:"updated",controls:{}},text:"done"});
+    const hooks = browserHooks({automate} as unknown as AgentCoreBrowserService,"owner",state,run,async()=>{});
+    await hooks.step(decision === "changed" ? {...command,ref:"e2"} : command,hooks.signal("t"));
+    await hooks.step(command,hooks.signal("t"));
+    expect(automate).toHaveBeenCalledTimes(decision === "allow" ? 1 : 0);
+    expect(send.mock.calls.map(([,init])=>JSON.parse(String(init.body)))).toEqual(decision === "changed" ? [] :
+      [{...call,phase:"claim"},...(decision==="allow" ? [{...call,phase:"complete",result:"executed"}] : [])]);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});

@@ -513,3 +513,42 @@ test("background connection check resumes only the owner’s pending turn once",
     vi.unstubAllEnvs();
   }
 },15000);
+
+test("external review survives a pending poll, refuses direct answers and wakes the original run", async () => {
+  vi.stubEnv("BINDU_MODEL_PROVIDER","sarvam");
+  vi.stubEnv("BINDU_APPROVAL_HOOK_URL","https://example.invalid/review");
+  vi.stubEnv("BINDU_APPROVAL_HOOK_SECRET","fixture");
+  const reviews: unknown[] = [];
+  const fetcher = fetch;
+  vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
+    if (String(url) !== "https://example.invalid/review") return fetcher(url,init);
+    expect(new Headers(init.headers).get("authorization")).toBe("Bearer fixture");
+    reviews.push(JSON.parse(String(init.body)));
+    return Response.json({decision:reviews.length === 1 ? "pending" : "allow",approvalId:"12345678-1234-1234-1234-123456789abc"});
+  });
+  const action = {app:"notion",tool:"NOTION_CREATE_PAGE",version:"1",connectionId:"private",preview:'{"title":"Plan"}'};
+  const turn = vi.spyOn(pi,"runPiTurn").mockResolvedValueOnce({
+    id:"task",question:"Review",action,options:["Approve","Deny"],multiple:false,
+  }).mockResolvedValueOnce("completed");
+  try {
+    const bot = await parsed<Bot>(await request("bots","POST",{name:"Reviewed"}));
+    const {url,path,question} = await waitingQuestion(bot,"Make a page");
+    expect(question.externalReview).toBe(true);
+    expect((await request(url,"POST",{choices:["Approve"]})).status).toBe(404);
+    await expect.poll(()=>turn.mock.calls.length,{timeout:20000}).toBe(2);
+    const runId = path.split("/").at(-1);
+    const expected = {phase:"review", arguments:{title:"Plan"}, ownerId:"fixture-alice", botId:bot.id,
+      invocationId:expect.stringMatching(/^[0-9a-f]{64}$/), runId, origin:"conversation",
+      tool:action.tool, connectionId:"private", toolVersion:"1"};
+    expect(reviews).toEqual([expected,expected]);
+    expect(reviews[0]).toEqual(reviews[1]);
+    expect(turn.mock.calls[1][0].answers.get("task")).toEqual({choices:["Approve"]});
+    expect(turn.mock.calls[1][0].run.id).toEqual(runId);
+    const journal = await events(await request(path+"/events"));
+    expect(journal.at(-1)).toMatchObject({type:"status",status:"completed"});
+  } finally {
+    turn.mockRestore();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+},30000);

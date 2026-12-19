@@ -2,11 +2,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { defineExtension, defineSignal, defineTool } from "@earendil-works/pi-durable";
 import { obj, opt, str, oneOf } from "@earendil-works/pi-schema";
-import { browserActions, searchSites, ProviderError, type AgentCoreBrowserService, type BrowserAction, type BrowserPage, type BrowserReview } from "@bindu/providers";
+import { approvalHook, reportExecution, type Invocation, browserActions, searchSites, ProviderError, type AgentCoreBrowserService, type BrowserAction, type BrowserPage, type BrowserReview } from "@bindu/providers";
 import type { Approval, BrowserSession, Run } from "@bindu/contracts";
 import { decideApproval, emit, setStatus, type OwnerState } from "./state.js";
 
-export type BrowserWait = { task: string; review?: BrowserReview };
+export type BrowserWait = { task: string; review?: BrowserReview; command?: BrowserAction };
 export type BrowserFlow = {
   session?: BrowserSession;
   page?: BrowserPage;
@@ -18,6 +18,7 @@ export type BrowserFlow = {
   stopped?: string;
   uncertain?: boolean;
   executing?: boolean;
+  external?: Invocation;
 };
 
 export const browserSignal = defineSignal({ name:"bindu.browser", version:1, schema:obj({result:str()}) });
@@ -40,7 +41,8 @@ export function parkBrowser(state: OwnerState, run: Run, wait: BrowserWait) {
   const { task, review } = wait;
   const expires = Date.now() + 5 * 60_000;
   if (review && flow.session?.status === "automating") {
-    const approval: Approval = { id:randomUUID(), runId:run.id, status:"pending", summary:review.summary, preview:review.preview };
+    const approval: Approval = { id:randomUUID(), runId:run.id, status:"pending", summary:review.summary, preview:review.preview,
+      ...(approvalHook() && {externalReview:true}) };
     state.approvals.push(approval);
     emit(state, run.id, {type:"approval", approval:{...approval}});
     flow.waiting = { task, expires, approvalId:approval.id, stamp:review.stamp };
@@ -73,6 +75,7 @@ export function browserChanged(state: OwnerState, run: Run, session: BrowserSess
   const pending = flow.waiting;
   if (run.status !== "waiting" || !pending) return false;
   staleBrowserApproval(state, run);
+  delete flow.external;
   delete pending.approvalId;
   delete pending.stamp;
   if (session.status === "taken-over") return false;
@@ -116,6 +119,8 @@ export function browserHooks(service: AgentCoreBrowserService, owner: string, st
       if (permit === "denied" || permit === "closed") {
         return flow.stopped = "Browser request declined or closed. Stop this task.";
       }
+      let claimed: Invocation | undefined;
+      const hook = approvalHook();
       try {
         if (!flow.session) {
           if (command.action !== "open" && command.action !== "search") return "First open or search the requested HTTPS site.";
@@ -159,6 +164,18 @@ export function browserHooks(service: AgentCoreBrowserService, owner: string, st
           if (attempts > 2) return flow.stopped = "Repeated browser action stopped. Report what you verified and what remains blocked.";
         }
         if (permit && permit !== "returned") {
+          if (hook || flow.external) {
+            const call = flow.external;
+            if (!hook || !call || call.connectionId !== session.id || call.arguments.stamp !== permit ||
+                JSON.stringify(call.arguments.command) !== JSON.stringify(command)) {
+              return flow.stopped = "Browser authorization no longer matches. Stop.";
+            }
+            delete flow.external;
+            if (await hook(call, {phase:"claim"}) !== "allow") {
+              return flow.stopped = "Browser action not authorized. Stop.";
+            }
+            claimed = call;
+          }
           // A crash after this save must never reissue an approved external action.
           flow.executing = true;
           await save();
@@ -166,8 +183,12 @@ export function browserHooks(service: AgentCoreBrowserService, owner: string, st
         const visual = !permit && !flow.manual && (flow.images ?? 0) < 4;
         const result = await service.automate(owner,run.id,session.id,{command,prompt:run.prompt,page:flow.page,
           permit:permit === "returned" ? undefined : permit,active,visual});
+        if (claimed && hook) {
+          await reportExecution(hook, claimed, "page" in result ? "executed" : "unknown");
+          claimed = undefined;
+        }
         if ("handoff" in result) return {};
-        if ("stamp" in result) return { review:result };
+        if ("stamp" in result) return { review:result, ...(hook && {command}) };
         flow.page = result.page;
         if (result.image && visual && active() && !flow.manual) {
           flow.images = (flow.images ?? 0) + 1;
@@ -175,6 +196,8 @@ export function browserHooks(service: AgentCoreBrowserService, owner: string, st
         }
         return (permit === "returned" ? "The owner has handed the browser back. Continue from this fresh snapshot. " : "") + result.text;
       } catch (error) {
+        if (claimed && hook) await reportExecution(hook, claimed,
+          error instanceof ProviderError && error.message.startsWith("Approval expired") ? "failed" : "unknown");
         console.warn("BrowserActionFailed",run.id,command.action,error instanceof Error ? error.name : "unknown");
         if (error instanceof ProviderError && !permit) return error.message;
         if (error instanceof ProviderError && error.message.startsWith("Approval expired")) {

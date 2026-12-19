@@ -16,9 +16,10 @@ export type ChatPage = { runs: ChatRun[]; before?: string; previousCreatedAt?: s
 export type ChatCursor = { before: string } | { after: string };
 export type ManagedApp = { slug: string; name: string; description: string; categories: string[] };
 export type AppAction = { app: string; connectionId: string; tool: string; version: string; preview: string };
-export type UserQuestion = { apps?: ManagedApp[]; action?: AppAction; id: string; question: string; options: string[]; multiple: boolean };
+export type UserQuestion = { externalReview?: true; apps?: ManagedApp[]; action?: AppAction; id: string; question: string; options: string[]; multiple: boolean };
 export type QuestionAnswer = { choices: string[]; custom?: string };
 export type Approval = {
+  externalReview?: true;
   id: string;
   runId: string;
   summary: string;

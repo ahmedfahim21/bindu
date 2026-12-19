@@ -13,7 +13,7 @@ import { createSchedule, updateSchedule, deleteSchedule, listSchedules, reconcil
 import type { z } from "zod";
 import { hasAllowance, usageMeter, usageSnapshot, limitMessage, settleUsage, type UsageBuffer } from "./usage.js";
 import { runPiTurn, recoverUsage } from "./pi.js";
-import { configuredBrowser, configuredConnections } from "@bindu/providers";
+import { approvalHook, invocation, configuredBrowser, configuredConnections } from "@bindu/providers";
 
 const configuredEngine = () => process.env.BINDU_MODEL_PROVIDER === "sarvam" ? "sarvam" : "fixture";
 type ScheduleInput = z.infer<typeof scheduleInput>;
@@ -195,6 +195,39 @@ export const owner = actor({
       await c.schedule.after(10, "pump");
       return run;
     },
+    /** A scheduled review wakes the durable run without retaining a client connection. */
+    reviewTool: async (c, runId: string, task: string, until: number) => {
+      const run = c.state.runs.find(row => row.id === runId);
+      if (run?.status !== "waiting") return;
+      const hook = approvalHook();
+      const browser = c.state.browsing?.[run.id];
+      const card = browser?.waiting?.task === task ? browser.waiting.approvalId : undefined;
+      const action = pendingQuestion(c.state, run.botId, runId, task)?.question.action;
+      const call = card ? browser?.external : action && invocation(c.key[0], runId, task, {
+        botId:run.botId, origin:c.state.receipts.some(row => row.runId === runId) ? "background" : "conversation",
+      }, action);
+      if (!call) return;
+      let decision: "pending" | "allow" | "deny" = "deny";
+      if (hook && Date.now() < until) {
+        try {
+          decision = await hook(call, {phase:"review"});
+        } catch (error) {
+          c.log.error({msg:"ToolReviewUnavailable", runId, reason:error instanceof Error ? error.name : "unknown"});
+          decision = "pending";
+        }
+      }
+      if (run.status !== "waiting") return;
+      if (decision === "pending") {
+        await c.schedule.after(10000, "reviewTool", runId, task, until);
+        return;
+      }
+      const allowed = decision === "allow" && Date.now() < until;
+      const resumed = card ? decideBrowser(c.state,run,card,allowed) :
+        answerQuestion(c.state,run.botId,runId,task,{choices:[allowed ? "Approve" : "Deny"]});
+      if (!resumed) return;
+      await c.saveState({immediate:true});
+      await c.schedule.after(10, "pump");
+    },
     /** Continue even if the user closes Bindu while the OAuth popup is open. */
     checkApps: async (c, botId: string, runId: string, id: string, until: number) => {
       const question = pendingQuestion(c.state, botId, runId, id)?.question;
@@ -209,6 +242,7 @@ export const owner = actor({
     },
     answer: async (c, botId: string, runId: string, id: string, answer: QuestionAnswer) => {
       const question = pendingQuestion(c.state, botId, runId, id)?.question;
+      if (question?.externalReview || (question?.action && approvalHook())) return null;
       if (question?.apps && answer.choices[0] === "Connected" && !await appsConnected(c.key[0], question.apps)) return null;
       const run = answerQuestion(c.state, botId, runId, id, answer);
       if (!run) return null;
@@ -221,6 +255,7 @@ export const owner = actor({
       if (!run || run.status !== "waiting" || c.vars.decidingRuns[runId]) return null;
       const waiting = c.state.browsing?.[runId]?.waiting;
       if (waiting) {
+        if (approvalHook() || c.state.browsing?.[runId]?.external) return null;
         const decision = decideBrowser(c.state,run,id,approved);
         if (!decision) return null;
         await c.saveState({immediate:true});
@@ -332,7 +367,9 @@ export const owner = actor({
             return;
           }
           const service = configuredBrowser();
+          const background = c.state.receipts.some(row => row.runId === run.id);
           const outcome = await runPiTurn({
+            background,
             browser: service && browserHooks(service,ownerId,c.state,run,()=>c.saveState({immediate:true})),
             meter, answers, ownerId, db:c.db, bot:{...bot}, run:{...run},
             base:c.state.baseByRun[run.id],
@@ -359,13 +396,27 @@ export const owner = actor({
           if(run.status!=="running")return;
           if (typeof outcome === "object" && "task" in outcome) {
             parkBrowser(c.state,run,outcome);
+            const flow = c.state.browsing?.[run.id];
+            if (approvalHook() && outcome.review && flow?.waiting?.approvalId && flow.session) {
+              if (!outcome.command) throw new Error("Missing browser command");
+              flow.external = invocation(ownerId, run.id, outcome.task, {
+                botId:run.botId, origin:background ? "background" : "conversation",
+              }, {
+                app:"browser", tool:"browser." + outcome.command.action, connectionId:flow.session.id, version:"1",
+                preview:JSON.stringify({command:outcome.command, stamp:outcome.review.stamp, preview:outcome.review.preview}),
+              });
+              await c.schedule.after(10, "reviewTool", run.id, outcome.task, flow.waiting.expires);
+            }
             await c.schedule.after(300_000,"expireBrowser",run.id,outcome.task);
             return;
           }
           if (typeof outcome === "object") {
+            if (outcome.action && approvalHook()) outcome.externalReview = true;
             emit(c.state, run.id, { type: "question", question: outcome });
             setStatus(c.state, run, "waiting");
-            if (outcome.apps && !outcome.action) {
+            if (outcome.externalReview) {
+              await c.schedule.after(10, "reviewTool", run.id, outcome.id, Date.now() + (background ? 86400000 : 600000));
+            } else if (outcome.apps && !outcome.action) {
               await c.schedule.after(10000, "checkApps", run.botId, run.id, outcome.id, Date.now() + 900000);
             }
             return;

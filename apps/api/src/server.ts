@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import { createClient } from "rivetkit/client";
 import { registry } from "./actor.js";
 import { createHandler } from "./http.js";
-import { createProviderRouter } from "@bindu/providers";
+import { approvalHook, createProviderRouter } from "@bindu/providers";
 
 /** Start Rivet on the private runtime and expose only the authenticated API. */
 if (process.env.BINDU_MODEL_PROVIDER && !["fixture","sarvam"].includes(process.env.BINDU_MODEL_PROVIDER)) {
@@ -34,6 +34,7 @@ if (process.env.BINDU_AUTH_MODE === "fixture" && !process.env.BINDU_VAPID_PRIVAT
   process.env.BINDU_VAPID_PRIVATE_KEY = await readFile(path, "utf8");
 }
 vapidDetails(); // Validate the optional signing key before serving traffic.
+approvalHook(); // Reject incomplete external authorization configuration at startup.
 await registry.startAndWait();
 const config = registry.parseConfig();
 const client = createClient<typeof registry>({ endpoint: config.endpoint, token: config.token, namespace: config.namespace });

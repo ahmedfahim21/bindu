@@ -46,6 +46,7 @@ export async function recoverUsage(db: RawAccess, botId: string, base: number, e
 type PiHooks = {
   browser?: BrowserHooks;
   meter: Meter;
+  background?: boolean;
   ownerId: string;
   db: RawAccess;
   bot: Bot;
@@ -121,7 +122,7 @@ function turnTools(hooks: PiHooks, tavilyKey?: string) {
     defineTool({name:"schedule_delete",description:"Delete a schedule of this bot by ID",parameters:obj({id:str()}),execute:({id})=>invoke("/schedule delete "+id)}),
   ]}));
   const externalToolsAllowed = () => !hooks.browser?.started();
-  if (hooks.apps) registry.install(appTools(hooks.apps, hooks.ownerId, hooks.run.id, hooks.cancelled, externalToolsAllowed));
+  if (hooks.apps) registry.install(appTools(hooks.apps, hooks.ownerId, hooks.run.id, hooks.cancelled, externalToolsAllowed, {botId:hooks.run.botId, origin:hooks.background ? "background" : "conversation"}));
   if (tavilyKey) registry.install(webSearchExtension(tavilyKey, externalToolsAllowed));
   return registry;
 }
