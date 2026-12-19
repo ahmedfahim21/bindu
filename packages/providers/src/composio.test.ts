@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { approvalHook } from "./approval-hook.js";
 import { allowedTool, extraApproval } from "./catalog.js";
 import { ComposioClient } from "./composio.js";
 import { ConnectionService } from "./connections.js";
@@ -251,6 +252,55 @@ test("managed directory, separate private accounts, action policy and durable re
     assert.ok("result" in uncertain && uncertain.result.includes("unknown"));
     assert.deepEqual(await dispatch(open(),"lost"), uncertain);
     assert.equal(writes, 2);
+    // The external policy must run before either form of Composio /execute.
+    loseResponse = false;
+    const sent: unknown[] = [];
+    let authorize = false;
+    const hook = approvalHook({BINDU_APPROVAL_HOOK_URL:"https://hook.example/review",BINDU_APPROVAL_HOOK_SECRET:"fixture"},
+      async (url,init) => {
+        assert.equal(String(url),"https://hook.example/review");
+        assert.equal(init?.redirect,"error");
+        assert.equal(init?.method,"POST");
+        assert.deepEqual(init?.headers,{"content-type":"application/json",authorization:"Bearer fixture"});
+        sent.push(JSON.parse(String(init?.body)));
+        return Response.json({decision:authorize ? "allow" : "deny",approvalId:"12345678-1234-1234-1234-123456789abc"});
+      });
+    const external = () => new ConnectionService(new FixtureStore(dir),new ComposioClient("fixture",fetcher),hook);
+    const context = {botId:"bot",origin:"background"} as const;
+    const invoke = (task:string,decision?:"approve"|"deny",args=action.preview) =>
+      external().execute("alice",action.tool,args,"run",task,decision,context);
+    const before = dispatched.length;
+    await assert.rejects(external().requestDraft("alice",gmail.id,{operationId:"draft",subject:"Hi",body:"Hello"}),status(403));
+    await assert.rejects(external().respondApproval("alice","draft","approve"),status(403));
+    // Even a provider-tagged read must not reach /execute without a claim.
+    assert.ok("action" in await external().execute("alice","NOTION_SEARCH","{}","run","review-read",undefined,context));
+    assert.ok("action" in await invoke("external"));
+    await assert.rejects(external().execute("alice",action.tool,action.preview,"run","external","approve",
+      {...context,botId:"someoneElse"}),status(409));
+    await assert.rejects(invoke("external","approve","{}"),status(409));
+    await assert.rejects(dispatch(open(),"external"),status(409));
+    assert.deepEqual(sent,[]);
+    const refused = await invoke("external","approve");
+    assert.deepEqual(refused,{result:"Action was not authorized. Do not retry."});
+    authorize = true;
+    assert.deepEqual(await invoke("external","approve"),refused);
+    assert.ok("action" in await invoke("accepted"));
+    assert.equal(dispatched.length,before);
+    const done = await invoke("accepted","approve");
+    assert.deepEqual(done,{result:'{"untrustedAppData":{"page":"ok"}}'});
+    assert.deepEqual(await invoke("accepted","approve"),done);
+    assert.equal(dispatched.length,before + 2);
+    assert.equal(writes,3);
+    const proposal = {ownerId:"alice",runId:"run",...context,tool:action.tool,connectionId:notion.id,
+      toolVersion:action.version,arguments:{title:"Plan"}};
+    const {key} = await import("./store.js");
+    const first = key(JSON.stringify(["alice","run","external"]));
+    const second = key(JSON.stringify(["alice","run","accepted"]));
+    assert.deepEqual(sent,[
+      {...proposal,invocationId:first,phase:"claim"},
+      {...proposal,invocationId:second,phase:"claim"},
+      {...proposal,invocationId:second,phase:"complete",result:"executed"},
+    ]);
     await stage("stale");
     await service.revoke("alice",notion.id);
     await service.connect("alice","notion");
@@ -260,7 +310,7 @@ test("managed directory, separate private accounts, action policy and durable re
     assert.ok("result" in await service.execute("alice","NOTION_UNKNOWN","{}","run","blocked"));
     ignorePolicy = true;
     await assert.rejects(service.execute("alice",action.tool,action.preview,"new-run","unsafe"),status(503));
-    assert.equal(writes,2);
+    assert.equal(writes,3);
     assert.equal((await service.list("alice",["gmail"]))[0].id,gmail.id);
   } finally {
     await rm(dir, {recursive:true,force:true});
@@ -295,5 +345,19 @@ test("live Tool Router search, denial and one-time approval", {skip: process.env
   } finally {
     const deleted = await fetch(endpoint + "/" + encodeURIComponent(session), {method:"DELETE",headers,redirect:"error"});
     assert.ok(deleted.ok);
+  }
+});
+
+test("external approval rejects partial configuration, insecure hosts and invalid responses", async () => {
+  const settings = {BINDU_APPROVAL_HOOK_URL:"https://example.invalid/hook",BINDU_APPROVAL_HOOK_SECRET:"fixture"};
+  assert.equal(approvalHook({}),undefined);
+  assert.throws(()=>approvalHook({BINDU_APPROVAL_HOOK_URL:settings.BINDU_APPROVAL_HOOK_URL}));
+  assert.throws(()=>approvalHook({...settings,BINDU_APPROVAL_HOOK_URL:"http://example.org"}));
+  const call = {ownerId:"o",runId:"r",botId:"b",invocationId:"t",origin:"conversation" as const,tool:"READ",
+    connectionId:"c",toolVersion:"1",arguments:{}};
+  for (const response of [new Response(null,{status:503}),Response.json({decision:"allow"}),
+      Response.json({decision:"yes",approvalId:"12345678-1234-1234-1234-123456789abc"})]) {
+    const hook = approvalHook(settings, async()=>response)!;
+    await assert.rejects(hook(call,{phase:"claim"}),status(503));
   }
 });

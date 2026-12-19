@@ -135,3 +135,4 @@ export function createProviderRouter(options: {dataDir?: string; browserProvider
   } };
 }
 export { chatImages } from "./store.js";
+export { approvalHook, invocation, reportExecution, type Invocation, type RunContext } from "./approval-hook.js";

@@ -1,3 +1,4 @@
+import { approvalHook, invocation, reportExecution, type RunContext } from "./approval-hook.js";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Connection, DraftApproval, AppAction } from "@bindu/contracts";
@@ -8,7 +9,7 @@ import { FixtureStore, ProviderError } from "./store.js";
 
 type Draft = { operationId: string; subject: string; body: string };
 type Pending = { approval: DraftApproval; draft: Draft; runId?: string; continuation?: Continuation };
-type Receipt = { result: string } | { action: AppAction; pending: Continuation };
+type Receipt = { result: string } | { action: AppAction; pending: Continuation } | { action: AppAction; external: RunContext };
 type Account = {
   router?: { run: string; session: string; expires: number };
   connection: Connection;
@@ -30,7 +31,7 @@ export class ConnectionService {
   private readonly queues = new Map<string, Promise<unknown>>();
   private readonly namespace: string;
 
-  constructor(private readonly store: FixtureStore, private readonly client?: ComposioClient) {
+  constructor(private readonly store: FixtureStore, private readonly client?: ComposioClient, private readonly hook = approvalHook()) {
     this.namespace = client ? "managed-accounts" : "accounts";
   }
 
@@ -179,7 +180,7 @@ export class ConnectionService {
   }
 
   /** Forward one durable tool invocation and its optional user answer to Composio. */
-  async execute(owner: string, slug: string, input: string, run: string, task: string, decision?: Decision) {
+  async execute(owner: string, slug: string, input: string, run: string, task: string, decision?: Decision, context?: RunContext, cancelled?: () => boolean) {
     const client = this.client;
     if (!client) throw new ProviderError(503, "Managed apps are disabled");
     const tool = await client.catalog.tool(slug);
@@ -204,8 +205,64 @@ export class ConnectionService {
             previous.version !== action.version || previous.tool !== action.tool || previous.preview !== action.preview) {
           throw new ProviderError(409, "The action changed. Ask again before retrying.");
         }
+        if ("external" in receipt && (receipt.external.botId !== context?.botId || receipt.external.origin !== context.origin)) {
+          throw new ProviderError(409, "Approval context changed. Stop.");
+        }
         if (!decision) return {action, app, title: tool.name};
       }
+      // An external review is staged locally before even the first /execute request.
+      // Receipts from a different approval mode cannot authorize a new dispatch.
+      const hook = this.hook;
+      if (receipt && ("external" in receipt) !== !!hook) throw new ProviderError(409, "Approval policy changed. Stop.");
+      if (hook) {
+        if (!context) throw new ProviderError(409, "Missing approval context");
+        if (!receipt) {
+          await this.store.write("app-actions", key, {action, external:context});
+          return {action, app, title:tool.name};
+        }
+        const call = invocation(owner, run, task, context, action);
+        const declined = {result:"Action was not authorized. Do not retry."};
+        if (decision !== "approve" || cancelled?.()) {
+          await this.store.write("app-actions", key, declined);
+          return declined;
+        }
+        const session = await this.session(owner, account, run, extraApproval(tool) ? slug : undefined);
+        const uncertain = {result:"Outcome unknown. Do not retry. Ask the user to check the app."};
+        await this.store.write("app-actions", key, uncertain);
+        let permission;
+        try {
+          permission = await hook(call, {phase:"claim"});
+        } catch (error) {
+          console.error("ApprovalClaimFailed", call.invocationId, error instanceof Error ? error.name : "unknown");
+          permission = "deny";
+        }
+        if (permission !== "allow") {
+          await this.store.write("app-actions", key, declined);
+          return declined;
+        }
+        if (cancelled?.()) {
+          await this.store.write("app-actions", key, declined);
+          await reportExecution(hook, call, "failed");
+          return declined;
+        }
+        try {
+          let response = await client.router.execute(session, slug, args);
+          // Composio may require a second exchange to finish this same invocation.
+          if (response.pending && !cancelled?.()) {
+            response = await client.router.execute(session, slug, args, {pending:response.pending, decision:"approve"});
+          }
+          const result = response.pending ? declined.result :
+            response.result ?? JSON.stringify({untrustedAppData:response.data}).slice(0,24000);
+          await this.store.write("app-actions", key, {result});
+          await reportExecution(hook, call, response.pending ? "failed" : response.result ? "unknown" : "executed");
+          return {result};
+        } catch (error) {
+          console.error("ManagedExecutionFailed", call.invocationId, error instanceof Error ? error.name : "unknown");
+          await reportExecution(hook, call, "unknown");
+          return uncertain;
+        }
+      }
+      if (receipt && "external" in receipt) throw new ProviderError(409, "External approval required.");
       const session = receipt?.pending.session ?? await this.session(owner, account, run, extraApproval(tool) ? slug : undefined);
       // Composio pauses changes on the first call. Journal the answer before dispatch to prevent
       // duplicate writes on recovery, without copying ordinary read results to the provider volume.
@@ -240,6 +297,7 @@ export class ConnectionService {
 
   /** Operation IDs deduplicate staging of a draft across a durable model retry. */
   async requestDraft(ownerId: string, connectionId: string, draft: Draft, runId?: string): Promise<DraftApproval> {
+    if (this.hook) throw new ProviderError(403, "Use a managed app run for externally reviewed drafts.");
     draftInput(draft);
     return this.transaction(ownerId, async account => {
       const current = await this.requireConnection(ownerId, account, connectionId);
@@ -268,6 +326,7 @@ export class ConnectionService {
 
   /** Persist uncertainty before a non-idempotent upstream call, including crashes after it commits. */
   async respondApproval(ownerId: string, approvalId: string, decision: "approve" | "deny", runId?: string): Promise<DraftApproval> {
+    if (this.hook) throw new ProviderError(403, "Use a managed app run for externally reviewed drafts.");
     return this.transaction(ownerId, async account => {
       const pending = account?.pending.find(p => p.approval.id === approvalId && p.runId === runId);
       if (!account || !pending) throw new ProviderError(404, "Approval not found");
