@@ -1,16 +1,26 @@
 "use client";
 /** Every run subscribes from its own cursor. Reconnect never resends the prompt. */
+import { useQueryClient } from "@tanstack/react-query";
+import { saveRunEvents } from "./use-chat-history";
 import { useEffect, useState } from "react";
 import { type ApiClient, ApiError, mergeEvents, readEvents, runPath } from "./api";
-import type { Run, RunEvent, RunStatus } from "./contracts";
+import type { ChatRun, RunEvent, RunStatus } from "./contracts";
 export const terminalStatuses = new Set<RunStatus>(["completed", "failed", "cancelled", "interrupted"]);
-export function useRunEvents(api: ApiClient, run: Run) {
-  const [events, setEvents] = useState<RunEvent[]>([]);
-  const [connection, setConnection] = useState<"connecting" | "connected" | "reconnecting" | "unavailable">("connecting");
+export function useRunEvents(api: ApiClient, run: ChatRun) {
+  const client = useQueryClient();
+  // Subscribe from the cached cursor once per mount, even while history grows at either end.
+  const [snapshot] = useState(() => ({
+    cursor: run.events?.at(-1)?.id ?? 0,
+    complete: !!run.events && terminalStatuses.has(run.status),
+  }));
+  const [events, setEvents] = useState<RunEvent[]>(run.events ?? []);
+  const [connection, setConnection] = useState<"connecting" | "connected" | "reconnecting" | "unavailable">(snapshot.complete ? "connected" : "connecting");
   const [failure, setFailure] = useState<string>();
   useEffect(() => {
+    if (snapshot.complete) return;
     const controller = new AbortController();
-    let cursor = 0;
+    const received: RunEvent[] = [];
+    let cursor = snapshot.cursor;
     let failures = 0;
     let terminal = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -39,6 +49,7 @@ export function useRunEvents(api: ApiClient, run: Run) {
             if (event.runId !== run.id) throw new Error("Event belongs to another run.");
             if (event.id <= cursor) continue;
             cursor = event.id;
+            received.push(event);
             failures = 0;
             setEvents((previous) => mergeEvents(previous, [event]));
             // Browser artifacts and late state updates may be written after a
@@ -58,7 +69,11 @@ export function useRunEvents(api: ApiClient, run: Run) {
       }
     }
     void listen();
-    return () => { controller.abort(); clearTimeout(retryTimer); };
-  }, [api, run.id, run.botId]);
+    return () => {
+      controller.abort();
+      clearTimeout(retryTimer);
+      saveRunEvents(client, run.botId, run.id, received);
+    };
+  }, [api, client, run.id, run.botId, snapshot]);
   return { events, connection, failure };
 }

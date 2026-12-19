@@ -234,6 +234,138 @@ test("fixture inbox connection persists, and sign-out protects the conversation 
   await expect(page.getByRole("button", { name: "Continue as Alice" })).toBeVisible();
 });
 
+test("reload and bot switches show the complete history at the bottom on the first frame", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 650 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await signIn(page);
+  const names = ["Notes archive", "Travel archive"];
+  for (const name of names) {
+    await createBot(page, name);
+    await send(page, Array.from({ length: 28 }, (_, i) => `Line ${i + 1}`).join("\n"));
+    await expect(page.getByTestId("assistant-reply")).toHaveCount(1);
+    await expect(page.getByTestId("turn-activity")).toHaveCount(0);
+    await send(page, `Latest in ${name}`);
+    await expect(page.getByTestId("assistant-reply")).toHaveCount(2);
+    await expect(page.getByTestId("turn-activity")).toHaveCount(0);
+  }
+
+  // Capture the first visible frame of each transcript, before late replies can move it.
+  await page.addInitScript(() => {
+    function measureHistory() {
+      const log = document.querySelector<HTMLElement>('[role="log"] > div');
+      if (log && !log.dataset.openingGap && log.querySelector("article") && log.checkVisibility({ visibilityProperty: true })) {
+        log.dataset.openingGap = String(log.scrollHeight - log.clientHeight - log.scrollTop);
+        log.dataset.openingHeight = String(log.scrollHeight);
+        log.dataset.openingReplies = String(log.querySelectorAll('[data-testid="assistant-reply"]').length);
+      }
+      requestAnimationFrame(measureHistory);
+    }
+    requestAnimationFrame(measureHistory);
+  });
+  async function checkOpening(name: string) {
+    const chat = page.getByRole("region", { name: `Chat with ${name}` });
+    const scroller = chat.getByRole("log").locator(":scope > div").first();
+    await expect(chat.getByTestId("assistant-reply").last()).toHaveText(`I received your message: Latest in ${name}`);
+    await expect(scroller).toHaveAttribute("data-opening-gap", /^[01]$/);
+    await expect(scroller).toHaveAttribute("data-opening-replies", "2");
+    expect(await scroller.evaluate(el => el.scrollHeight - Number(el.dataset.openingHeight))).toBe(0);
+  }
+  await page.reload();
+  await checkOpening(names[1]);
+  for (const name of names) {
+    await page.getByRole("link", { name: new RegExp(name) }).click();
+    await checkOpening(name);
+  }
+});
+
+test("older pages keep the visible message steady and cached bot switches work before refresh", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 650 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await signIn(page);
+  await createBot(page, "Other notebook");
+  await createBot(page, "Paged notebook");
+  const botId = new URL(page.url()).pathname.split("/").at(-1)!;
+  const history = Array.from({ length: 45 }, (_, i) => ({
+    id: String(i), botId, prompt: `Note ${i}`, status: "completed", createdAt: new Date(i).toISOString(),
+    events: [{ id: i + 1, runId: String(i), type: "text", text: `Reply ${i}. ${"A line of text. ".repeat(i % 7)}` }],
+  }));
+  const older: string[] = [];
+  let releaseOlder!: () => void;
+  const waitOlder = new Promise<void>(resolve => { releaseOlder = resolve; });
+  let releaseRefresh!: () => void;
+  const waitRefresh = new Promise<void>(resolve => { releaseRefresh = resolve; });
+  let holdRefresh = false;
+  let openings = 0;
+  await page.route(`**/bots/${botId}/history*`, async route => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.has("after")) {
+      if (holdRefresh) await waitRefresh;
+      return route.fulfill({ json: { runs: history.slice(Number(query.get("after")) + 1) } });
+    }
+    const before = query.get("before");
+    if (before) {
+      older.push(before);
+      await waitOlder;
+    } else openings++;
+    const end = Number(before ?? history.length);
+    const runs = history.slice(Math.max(0, end - 20), end);
+    return route.fulfill({ json: { runs, before: end > 20 ? runs[0].id : undefined } });
+  });
+  await page.reload();
+  const log = page.getByRole("log");
+  const scroller = log.locator(":scope > div").first();
+  const rows = log.getByRole("article");
+  await expect(rows).toHaveCount(20);
+  await expect(rows.first()).toHaveId("run-25");
+  await expect(rows.last()).toHaveId("run-44");
+  await scroller.evaluate(el => { el.scrollTop = 330; });
+  await expect.poll(() => older).toEqual(["25"]);
+  // Keep reading while the request is pending. Sample every frame including the prepend.
+  await scroller.evaluate(el => { el.scrollTop = 130; });
+  const anchor = log.locator("#run-26");
+  const top = await anchor.evaluate(el => {
+    const start = el.getBoundingClientRect().top;
+    let frames = 0;
+    function sample() {
+      if (!el.isConnected) return;
+      if (Math.abs(el.getBoundingClientRect().top - start) > 1) el.setAttribute("data-jumped", "true");
+      if (document.getElementById("run-5") && ++frames === 4) el.setAttribute("data-sampled", "true");
+      else requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+    return start;
+  });
+  releaseOlder();
+  await expect(rows).toHaveCount(40);
+  await expect(anchor).toHaveAttribute("data-sampled", "true");
+  await expect(anchor).not.toHaveAttribute("data-jumped", "true");
+
+  await page.getByRole("link", { name: /Other notebook/ }).click();
+  await expect(page.getByRole("heading", { name: "Say hello to Other notebook" })).toBeVisible();
+  holdRefresh = true;
+  await page.getByRole("link", { name: /Paged notebook/ }).click();
+  await expect(rows).toHaveCount(40);
+  expect(Math.abs(await anchor.evaluate(el => el.getBoundingClientRect().top) - top)).toBeLessThanOrEqual(1);
+  expect(openings).toBe(1);
+  history.push({ ...history[44], id: "45", prompt: "Scheduled note", events: [
+    { id: 46, runId: "45", type: "text", text: "New while away" },
+  ] });
+  releaseRefresh();
+  await expect(rows.last()).toContainText("New while away");
+  expect(Math.abs(await anchor.evaluate(el => el.getBoundingClientRect().top) - top)).toBeLessThanOrEqual(1);
+
+  await page.setViewportSize({ width: 390, height: 740 });
+  await scroller.evaluate(el => { el.scrollTop = 100; });
+  await expect(rows).toHaveCount(46);
+  await expect(rows.first()).toHaveId("run-0");
+  await scroller.evaluate(el => { el.scrollTop = 0; });
+  await expect(rows.first()).toBeInViewport();
+  expect(older).toEqual(["25", "5"]);
+  await page.reload();
+  await expect(rows).toHaveCount(20);
+  expect(openings).toBe(2);
+});
+
 test("long chat bubbles stay separated and the hidden transcript scrollbar still scrolls", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 650 });
   await page.emulateMedia({ colorScheme: "dark" });
@@ -258,22 +390,6 @@ test("long chat bubbles stay separated and the hidden transcript scrollbar still
   const scroller = transcript.locator(":scope > div").first();
   await expect(scroller).toHaveCSS("scrollbar-width", "none");
   const distanceFromBottom = () => scroller.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
-  await expect.poll(distanceFromBottom).toBeLessThan(2);
-  // Sample the first overflowing frame, before a scroll animation could finish.
-  await page.addInitScript(() => {
-    function measureHistory() {
-      const log = document.querySelector('[role="log"] > div');
-      if (!log || log.scrollHeight <= log.clientHeight) {
-        requestAnimationFrame(measureHistory);
-        return;
-      }
-      log.setAttribute("data-opening-gap", String(log.scrollHeight - log.clientHeight - log.scrollTop));
-    }
-    requestAnimationFrame(measureHistory);
-  });
-  await page.reload();
-  await expect(scroller).toHaveAttribute("data-opening-gap", /^[01]$/);
-  await expect(reply).toBeVisible();
   await expect.poll(distanceFromBottom).toBeLessThan(2);
   await expect(user).toHaveCSS("font-size", "15px");
   await expect(reply).toHaveCSS("font-size", "15px");
@@ -740,8 +856,10 @@ test("answer a pending question after reload and keep the response in the same t
   await send(page, "/ask Would you like a shorter summary?");
   const card = page.getByRole("form", { name: "Answer question" });
   await expect(card).toBeVisible();
+  const resumed = page.waitForRequest("**/runs/*/events?cursor=*");
   await page.reload();
   await expect(card.getByText("Would you like a shorter summary?")).toBeVisible();
+  expect(Number((await resumed).headers()["last-event-id"])).toBeGreaterThan(0);
   await capture(card, "question.png");
   const draft = page.getByRole("textbox", { name:"Message" });
   await draft.fill("Unsent draft");

@@ -161,6 +161,13 @@ export function createHandler(client: Client<typeof registry>, provider?: Provid
             "Content-Type":"image/jpeg", "Cache-Control":"private, no-store", "X-Content-Type-Options":"nosniff",
           }});
         }
+        if (sub === "history" && path.length === 3 && method === "GET") {
+          const before = url.searchParams.get("before");
+          const after = url.searchParams.get("after");
+          if (before !== null && after !== null) return json({error:"Use a single history cursor"}, 400);
+          const cursor = before !== null ? {before} : after !== null ? {after} : undefined;
+          return respond(await owner.history(botId, request.headers.get("x-bindu-visible") === "1", cursor));
+        }
         if (sub === "runs") {
           if (path.length === 3) {
             if (method === "GET") return respond(await owner.runs(botId, request.headers.get("x-bindu-visible") === "1"));
