@@ -3,10 +3,11 @@
 /** Shared account controls for the app directory and durable chat cards. */
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Inbox, LoaderCircle, RefreshCw } from "lucide-react";
+import { Check, Inbox, LoaderCircle, RefreshCw } from "lucide-react";
 import type { Connection, ManagedApp, QuestionAnswer, UserQuestion } from "@bindu/contracts";
 import { type ApiClient, message, post } from "@/lib/api";
 import { AppSparkle, PenCheck } from "./bindu-art";
+import { AppActionPreview } from "./app-action-preview";
 import { Button } from "./ui/button";
 
 const bundled = new Map([
@@ -130,17 +131,28 @@ export function AppQuestion({api, item, answer, active, submit}: {
     return () => clearTimeout(resume);
   }, [ready, error, send]);
   return <section className="w-full max-w-md space-y-3 rounded-2xl border bg-card p-4 text-sm">
-    <h3 className="flex items-center gap-2 font-medium">
-      {item.action ? "Approve this change?" : waiting ? item.question : "App connection"}
-      {waiting && !item.action && <AppSparkle/>}
-    </h3>
-    {apps.map(app => waiting && !item.action ? <AppRow key={app.slug} app={app} state={state} chat/> :
-      <div key={app.slug} className="flex items-center gap-2"><AppIcon app={app} small/>{app.name}{item.action && " · " + item.question}</div>)}
-    {item.action && <pre className="max-h-52 overflow-auto rounded-lg bg-muted p-3 text-xs whitespace-pre-wrap wrap-anywhere">{item.action.preview}</pre>}
+    {item.action ? <>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        {apps.map(app => <span key={app.slug} className="flex items-center gap-2"><AppIcon app={app} small/>{app.name}</span>)}
+        <span className="ml-auto flex items-center gap-1">
+          {waiting ? "Needs approval" : answer?.choices[0] === "Approve" ? <><Check className="size-3.5"/>Approved</> :
+            answer?.choices[0] === "Deny" ? "Denied" : "Inactive"}
+        </span>
+      </div>
+      <h3 className="text-[15px] font-medium wrap-anywhere">{item.question}</h3>
+      <AppActionPreview action={item.action}/>
+    </> : <>
+      <h3 className="flex items-center gap-2 font-medium">
+        {waiting ? item.question : "App connection"}
+        {waiting && <AppSparkle/>}
+      </h3>
+      {apps.map(app => waiting ? <AppRow key={app.slug} app={app} state={state} chat/> :
+        <div key={app.slug} className="flex items-center gap-2"><AppIcon app={app} small/>{app.name}</div>)}
+    </>}
     {waiting ? <div className="flex gap-2">
       {item.options.filter(choice => choice !== "Connected" || (ready && error)).map(choice =>
         <Button key={choice} variant={choice === "Approve" ? "default" : "outline"} disabled={sending} onClick={() => void send(choice)}>{choice === "Connected" ? "Continue" : choice}</Button>)}
-    </div> : <p className="flex items-center gap-1 text-muted-foreground">
+    </div> : !item.action && <p className="flex items-center gap-1 text-muted-foreground">
       {answer?.choices[0] === "Connected" && <PenCheck/>}{answer?.choices[0] ?? "Inactive"}
     </p>}
     {waiting && (error || state.error) && <p role="alert" className="text-destructive">{error || state.error}</p>}

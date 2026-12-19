@@ -1186,7 +1186,7 @@ test("a chat card opens OAuth for the missing app and continues when both are co
 
 test("review a single app action in Bindu after reload and send only the decision", async ({page}) => {
   const action = {app:"notion", connectionId:"notes", tool:"NOTION_CREATE_PAGE", version:"1",
-    preview:JSON.stringify({title:"Morning brief"},null,2)};
+    preview:JSON.stringify({title:"Morning brief",share_with:{notifyUsers:false,emails:["reader@example.com"]}},null,2)};
   const question = {id:"review",question:"Create page",apps:[{name:"Notion",slug:"notion"}],
     action,options:["Approve","Deny"],multiple:false};
   await page.route("**/api/bindu/bots/*/history", route => route.fulfill({json:{runs:[{
@@ -1202,14 +1202,69 @@ test("review a single app action in Bindu after reload and send only the decisio
   });
   await signIn(page);
   await createBot(page,"Notes assistant");
-  const card = page.locator("#run-notes-run section").filter({hasText:"Approve this change?"});
-  await expect(card.getByText("Notion · Create page")).toBeVisible();
+  const card = page.locator("#run-notes-run section").filter({hasText:"Needs approval"});
+  await expect(card.getByText("Notion")).toBeVisible();
+  await expect(card.getByRole("heading",{name:"Create page"})).toBeVisible();
   await page.reload();
-  await expect(card.locator("pre")).toHaveText(action.preview);
+  await expect(card.getByText("Morning brief")).toBeVisible();
+  await expect(card.getByText("Share with")).toBeVisible();
+  await expect(card.getByText("Notify Users")).toBeVisible();
+  await expect(card.getByText("No",{exact:true})).toBeVisible();
+  await expect(card.getByText("reader@example.com")).toBeVisible();
+  await expect(card).not.toContainText("share_with");
   await expect(card.getByRole("button",{name:"Deny"})).toBeEnabled();
   await expect(card.getByRole("button")).toHaveCount(2);
   expect(replies).toEqual([]);
   await capture(card, "app-review.png");
   await card.getByRole("button",{name:"Approve"}).click();
   await expect.poll(() => replies).toEqual([{choices:["Approve"]}]);
+});
+
+test("Sheets approvals show the destination and reviewable rows in chat history", async ({page}) => {
+  const title = "Mid-Jan Trip Options — Final Shortlist (from Bengaluru)";
+  const values = [["Destination","Vibe","Visa","Flight time","Budget"], ["Bangkok","City","Exempt","4h",500],
+    ["Bali","Beach","On arrival","7h",700], ["Hanoi","Culture","Online","5h",600], ["Colombo","Coast","","2h",0]];
+  const spreadsheet = "sample_sheet-123";
+  function review(id: string, question: string, args: object) {
+    return {id,question,apps:[{name:"Google Sheets",slug:"googlesheets"}],options:["Approve","Deny"],multiple:false,
+      action:{app:"googlesheets",connectionId:"sheets",tool:id,version:"1",preview:JSON.stringify(args,null,2)}};
+  }
+  const create = review("create","Create a Google Sheet",{title});
+  const update = review("update","Batch update spreadsheet values",{spreadsheet_id:spreadsheet,ranges:[
+    {sheet_name:"Shortlist",first_cell_location:"A1",values},
+    {sheet_name:"Notes",first_cell_location:"B2",values:[["Prices per person"]]},
+  ]});
+  await page.route("**/api/bindu/bots/*/history", route => route.fulfill({json:{runs:[{
+    id:"trips",botId:route.request().url().split("/").at(-2),createdAt:new Date().toISOString(),
+    prompt:"Put the trip options in a spreadsheet.",status:"completed",
+    events:[
+      {id:1,runId:"trips",type:"question",question:create},
+      {id:2,runId:"trips",type:"answer",questionId:create.id,answer:{choices:["Approve"]}},
+      {id:3,runId:"trips",type:"question",question:update},
+      {id:4,runId:"trips",type:"answer",questionId:update.id,answer:{choices:["Deny"]}},
+    ],
+  }]}}));
+  await page.emulateMedia({colorScheme:"dark"});
+  await signIn(page);
+  await createBot(page,"Trip planner");
+  const turn = page.locator("#run-trips");
+  await expect(turn.getByText(title)).toBeVisible();
+  await expect(turn.getByText("Approved")).toBeVisible();
+  await expect(turn.getByText("Denied")).toBeVisible();
+  await expect(turn.getByRole("link",{name:"Open spreadsheet"})).toHaveAttribute("href",`https://docs.google.com/spreadsheets/d/${spreadsheet}/edit`);
+  await expect(turn).not.toContainText("spreadsheet_id");
+  await expect(turn.getByText("Shortlist · Starting at A1")).toBeVisible();
+  await expect(turn.getByText("Notes · Starting at B2")).toBeVisible();
+  const table = turn.getByRole("table").first();
+  await expect(table.getByRole("row")).toHaveCount(4);
+  await expect(table.getByRole("cell",{name:"Destination"})).toBeVisible();
+  await capture(turn,"sheets-approvals.png");
+  await page.setViewportSize({width:375,height:800});
+  await turn.getByRole("button",{name:"Show all 5 rows"}).click();
+  await expect(table.getByRole("row")).toHaveCount(5);
+  await expect(table.getByRole("row").last().getByRole("cell").last()).toHaveText("0");
+  const card = turn.locator("section").filter({hasText:"Batch update"});
+  await expect(turn.getByText("5 × 5")).toBeVisible();
+  expect(await card.evaluate(el => el.scrollWidth === el.clientWidth && el.getBoundingClientRect().right <= window.innerWidth)).toBe(true);
+  await capture(card,"sheets-approvals-mobile.png");
 });
