@@ -93,7 +93,8 @@ export function ApprovalCard({ approval, decide }: { approval: Approval; decide:
     <h3 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-4" /> Approval {approval.status === "pending" ? "required" : approval.status}</h3>
     <p className="my-2 text-muted-foreground break-words">{approval.summary}</p>
     {approval.preview !== undefined && <pre className="my-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 font-sans">{approval.preview}</pre>}
-    {approval.status === "pending" && <div className="flex gap-2"><Button disabled={pending} variant="outline" onClick={() => void answer(false)}>Deny</Button><Button disabled={pending} onClick={() => void answer(true)}>Approve</Button></div>}
+    {approval.status === "pending" && approval.externalReview && <p>Waiting for external approval.</p>}
+    {approval.status === "pending" && !approval.externalReview && <div className="flex gap-2"><Button disabled={pending} variant="outline" onClick={() => void answer(false)}>Deny</Button><Button disabled={pending} onClick={() => void answer(true)}>Approve</Button></div>}
     {error && <p role="alert" className="mt-2 text-destructive">{error}</p>}
   </section>;
 }

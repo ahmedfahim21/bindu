@@ -149,7 +149,7 @@ export function AppQuestion({api, item, answer, active, submit}: {
       {apps.map(app => waiting ? <AppRow key={app.slug} app={app} state={state} chat/> :
         <div key={app.slug} className="flex items-center gap-2"><AppIcon app={app} small/>{app.name}</div>)}
     </>}
-    {waiting ? <div className="flex gap-2">
+    {waiting && item.externalReview ? <p>Waiting for external approval.</p> : waiting ? <div className="flex gap-2">
       {item.options.filter(choice => choice !== "Connected" || (ready && error)).map(choice =>
         <Button key={choice} variant={choice === "Approve" ? "default" : "outline"} disabled={sending} onClick={() => void send(choice)}>{choice === "Connected" ? "Continue" : choice}</Button>)}
     </div> : !item.action && <p className="flex items-center gap-1 text-muted-foreground">
