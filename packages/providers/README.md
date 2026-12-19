@@ -79,10 +79,15 @@ Set `BINDU_TOOL_PROVIDER=composio` and `COMPOSIO_API_KEY` on the API. Use `BINDU
 
 Choose **Apps** or ask a bot to connect a service. Clicking Connect opens the provider consent flow. The hosted link stays out of chat history. Return to Bindu to check progress, or reopen the authorization link if the popup was blocked. The actor checks for completion in the background for 15 minutes. Opening the waiting chat checks again. Skip declines the connection request.
 
-Pi searches tool metadata on demand. The server resolves the action version, account and permissions before execution. Bindu uses the versioned tools execution endpoint for account-bound calls. Provider read hints allow reads, creates and updates require confirmation, and destructive, unclassified and selected sensitive operations are blocked. These controls limit tool execution independently of the scopes on the provider consent screen. If a change loses its response, check the destination before requesting it again. Write receipts and connection state rely on the single-host private provider volume.
+Bindu opens a [Composio Tool Router session](https://docs.composio.dev/docs/sessions) for each app a turn uses, pinned to the verified owner and private connected account. Composio searches for actions, recommends steps and runs individual calls. Bindu disables the workbench, bulk execution and connection management in action sessions. The Apps directory and chat cards handle authorization through separate Connect Links.
+
+Composio's [session approvals](https://docs.composio.dev/docs/governance/approvals) are experimental. Sessions allow reads, pause creates and updates, and exclude destructive and unclassified tools. Bindu also restricts sensitive actions and keeps selected finance and advertising apps read-only. The server checks the returned session configuration before use. There is no direct execution fallback.
+
+When Composio requests a decision, Bindu shows the app, action and arguments in chat. Approve applies once. Bindu sends the decision to the original session after rechecking the connection, action version and arguments. Session IDs, optional request state and pending approvals stay on the private provider volume. Keep this volume persistent on the single API host. If a write loses its response, check the destination before requesting it again.
 
 ### Verification
 
 - Run `pnpm --filter @bindu/providers test` for owner isolation, multiple accounts, stale approvals and replay after response loss.
+- With a Composio key, run `BINDU_SMOKE_COMPOSIO=1 pnpm --filter @bindu/providers test` to exercise live Tool Router search and both approval decisions on a public Hacker News read. The test deletes its disposable session.
 - With the Sarvam key in the environment, run `BINDU_SMOKE_APPS=1 pnpm --filter @bindu/api exec vitest run src/runtime.test.ts -t 'live Sarvam (continues|resumes)'` for live model turns with simulated connections and writes.
 - For a live account check, use a dedicated test account. Ask for tomorrow's meetings, complete Calendar consent and verify the original turn resumes. Connect a second app, deny a change, then approve a separate request and verify exactly one result. Confirm that another Bindu identity cannot use either account or approve the request. Disconnect the test accounts when done.

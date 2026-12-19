@@ -4,7 +4,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { actor, setup } from "rivetkit";
 import { db, type RawAccess } from "rivetkit/db";
 import { connectionQuestion } from "./app-tools.js";
-import type { AppAction, ManagedApp, QuestionAnswer, Bot, BrowserSession, Artifact, ChatCursor, ReplyTarget } from "../../../packages/contracts/src/index.js";
+import type { ManagedApp, QuestionAnswer, Bot, BrowserSession, Artifact, ChatCursor, ReplyTarget } from "../../../packages/contracts/src/index.js";
 import { defaultAvatar, type BotAvatar } from "@bindu/contracts/avatar";
 import { answerQuestion, pendingQuestion, botScreen, decideApproval, dispatchOccurrence, emit, enqueue, newOwnerState, readHistory, readEvents, resolveReply, setStatus, terminal } from "./state.js";
 
@@ -279,11 +279,6 @@ export const owner = actor({
           const bot = c.state.bots.find(item => item.id === run.botId)!;
           const apps = configuredConnections();
           const ownerId = c.key[0];
-          const approvals = new Map<string, AppAction>();
-          for (const event of c.state.events) {
-            if (event.runId === run.id && event.type === "question" && event.question.action &&
-                answers.get(event.question.id)?.choices[0] === "Approve") approvals.set(event.question.id, event.question.action);
-          }
           meter = usageMeter(c.state, c.vars.usageBuffer, run.id, bot.id);
           if (c.state.baseByRun[run.id] !== undefined) {
             // Restore already billed tool rounds before a resumed turn requests another call.
@@ -322,7 +317,7 @@ export const owner = actor({
               await c.saveState({immediate:true});
               return result;
             },
-            apps: apps?.catalog ? apps : undefined, approvals,
+            apps: apps?.catalog ? apps : undefined,
           });
           if(run.status!=="running")return;
           if (typeof outcome === "object") {

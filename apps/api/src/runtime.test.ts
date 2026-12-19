@@ -465,13 +465,13 @@ test.runIf(process.env.BINDU_SMOKE_APPS === "1")("live Sarvam resumes an approve
   const action = {app:app.slug,connectionId:"private",tool:"NOTION_CREATE_PAGE",version:"1",preview:'{"title":"Brief"}'};
   const apps = vi.spyOn(service.catalog!, "apps").mockResolvedValue([app]);
   const list = vi.spyOn(service,"list").mockResolvedValue([{id:"private",app:app.slug,status:"connected"}]);
-  const search = vi.spyOn(service.catalog!,"search").mockResolvedValue([{tool:action.tool,name:"Create page",permission:"approval"}]);
+  const search = vi.spyOn(service,"search").mockResolvedValue({tools:[{tool:action.tool,description:"Create page",parameters:undefined}],steps:[]});
   const tool = vi.spyOn(service.catalog!,"tool").mockResolvedValue({
     slug:action.tool,version:"1",name:"Create page",toolkit:{slug:"notion"},description:"Create a page by title",
     input_parameters:{type:"object",properties:{title:{type:"string"}},required:["title"]},tags:["createHint"],
   });
-  const execute = vi.spyOn(service,"execute").mockImplementation(async (_owner,_tool,_args,_id,approved) =>
-    approved ? {result:"Created page reference 54721"} : {action,app,title:"Create page"});
+  const execute = vi.spyOn(service,"execute").mockImplementation(async (_owner,_tool,_args,_run,_task,decision) =>
+    decision === "approve" ? {result:"Created page reference 54721"} : {action,app,title:"Create page"});
   try {
     const bot = await parsed<Bot>(await request("bots","POST",{name:"Write smoke"}));
     const {path,url,question} = await waitingQuestion(bot,
@@ -482,7 +482,8 @@ test.runIf(process.env.BINDU_SMOKE_APPS === "1")("live Sarvam resumes an approve
     const journal = await events(await request(path + "/events"));
     expect(journal.at(-1)).toMatchObject({type:"status",status:"completed"});
     expect(execute).toHaveBeenCalledTimes(2);
-    expect(execute.mock.calls[1][4]).toEqual(action);
+    expect(execute.mock.calls[1].slice(0,5)).toEqual(execute.mock.calls[0].slice(0,5));
+    expect(execute.mock.calls[1][5]).toBe("approve");
     expect(journal.filter(e => e.type === "text").map(e => e.text).join("")).toContain("54721");
   } finally {
     for (const mock of [apps,list,search,tool,execute]) mock.mockRestore();

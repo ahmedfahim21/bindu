@@ -1,4 +1,5 @@
-import { Catalog, type Tool } from "./catalog.js";
+import { ToolRouter, type Continuation, type Decision } from "./tool-router.js";
+import { Catalog } from "./catalog.js";
 import { ProviderError } from "./store.js";
 
 export type AccountStatus = "pending" | "connected" | "revoked";
@@ -12,11 +13,11 @@ type ConnectedAccount = {
 };
 
 const api = "https://backend.composio.dev/api/v3.1";
-const gmail = "https://gmail.googleapis.com/gmail/v1/users/me";
 const connectHosts = new Set(["app.composio.dev", "connect.composio.dev"]);
 
 /** Server-only Composio client. The legacy Gmail preview and draft endpoints stay scoped to Gmail. */
 export class ComposioClient {
+  readonly router = new ToolRouter(this.request.bind(this));
   readonly catalog = new Catalog(this.request.bind(this));
   constructor(private readonly apiKey: string, private readonly fetcher = fetch) {}
 
@@ -98,72 +99,24 @@ export class ComposioClient {
     }
   }
 
-  /** Pin the action version, owner and private account independently of model-provided arguments. */
-  async execute(owner: string, account: string, tool: Tool, args: Record<string, unknown>) {
-    const result = await this.request<{successful: boolean; data: unknown}>("/tools/execute/" + tool.slug, "POST", {
-      user_id: owner, connected_account_id: account, version: tool.version, arguments: args,
-    });
-    if (!result.successful) throw new ProviderError(502, "The app did not confirm this action.");
-    return JSON.stringify({untrustedAppData: result.data}).slice(0, 24000);
-  }
-
-  private async google<T>(ownerId: string, accountId: string, path: string, method: "GET" | "POST", body?: unknown) {
-    const result = await this.request<{ status?: number; data?: T }>("/tools/execute/proxy", "POST", {
-      connected_account_id: accountId,
-      user_id: ownerId,
-      endpoint: gmail + path,
-      method,
-      ...(body === undefined ? {} : { body }),
-    });
-    if (result.status === 401 || result.status === 403) {
-      throw new ProviderError(409, "Gmail access is unavailable. Reconnect Gmail and check the requested permissions.");
-    }
-    if (result.status == null || result.status < 200 || result.status >= 300 || result.data == null) {
-      throw new ProviderError(503, "Gmail could not complete the request");
-    }
-    return result.data;
-  }
-
-  /** Return a bounded inbox preview, with untrusted HTML/attachments kept outside the model. */
+  /** Keep the older preview endpoint bounded and exclude message payloads and attachments. */
   async read(ownerId: string, accountId: string): Promise<InboxMessage[]> {
-    const result = await this.google<{ messages?: { id?: string }[] }>(
-      ownerId, accountId, "/messages?labelIds=INBOX&maxResults=5", "GET",
-    );
-    return Promise.all((result.messages ?? []).slice(0, 5)
-      .filter(item => typeof item.id === "string" && /^[A-Za-z0-9_-]+$/.test(item.id))
-      .map(async ({ id }) => {
-        const message = await this.google<{ snippet?: string; payload?: { headers?: {name?: string; value?: string}[] } }>(
-          ownerId, accountId, "/messages/" + id + "?format=metadata&metadataHeaders=Subject", "GET",
-        );
-        const subject = message.payload?.headers?.find(header => header.name?.toLowerCase() === "subject")?.value;
-        return { subject: subject?.slice(0, 512) || "(No subject)", body: message.snippet?.slice(0, 500) ?? "" };
-      }));
+    const session = await this.router.open(ownerId, "gmail", accountId);
+    const response = await this.router.execute(session, "GMAIL_FETCH_EMAILS", {
+      label_ids: ["INBOX"], max_results: 5, include_payload: false,
+    });
+    const data = response.data as {messages?: {subject?: string; preview?: {body?: string}; messageText?: string}[]};
+    if (!Array.isArray(data?.messages)) throw new ProviderError(503, "Gmail could not load the inbox.");
+    return data.messages.slice(0, 5).map(message => ({
+      subject: message.subject?.slice(0, 512) || "(No subject)",
+      body: (message.preview?.body || message.messageText || "").slice(0, 500),
+    }));
   }
 
-  /** Store an unsent plain-text draft. There is no mail-sending operation. */
-  async createDraft(ownerId: string, accountId: string, draft: { subject: string; body: string }) {
-    const parts: string[] = [];
-    let chunk = "";
-    for (const character of draft.subject) {
-      if (Buffer.byteLength(chunk + character) > 42) {
-        parts.push("=?UTF-8?B?" + Buffer.from(chunk).toString("base64") + "?=");
-        chunk = "";
-      }
-      chunk += character;
-    }
-    if (chunk) parts.push("=?UTF-8?B?" + Buffer.from(chunk).toString("base64") + "?=");
-    const encodedBody = Buffer.from(draft.body.replace(/\r?\n/g, "\r\n"), "utf8").toString("base64");
-    const mime = [
-      "Subject: " + parts.join("\r\n "),
-      "MIME-Version: 1.0",
-      "Content-Type: text/plain; charset=UTF-8",
-      "Content-Transfer-Encoding: base64",
-      "",
-      encodedBody.match(/.{1,76}/g)?.join("\r\n") ?? "",
-    ].join("\r\n");
-    const result = await this.google<{ id?: string }>(ownerId, accountId, "/drafts", "POST", {
-      message: { raw: Buffer.from(mime).toString("base64url") },
-    });
-    if (!result.id) throw new ProviderError(503, "Gmail did not confirm that the draft was created");
+  /** Legacy Gmail cards use the same managed approval as actions requested in chat. */
+  async draft(owner: string, account: string, draft: InboxMessage, reply?: {pending: Continuation; decision: Decision}) {
+    const tool = "GMAIL_CREATE_EMAIL_DRAFT";
+    const session = reply?.pending.session ?? await this.router.open(owner, "gmail", account, tool);
+    return this.router.execute(session, tool, {subject: draft.subject, body: draft.body, is_html: false}, reply);
   }
 }

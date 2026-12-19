@@ -1,7 +1,7 @@
 import { defineExtension, defineTool, defineSignal } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { ProviderError, type ConnectionService } from "@bindu/providers";
-import type { AppAction, ManagedApp, UserQuestion } from "@bindu/contracts";
+import type { ManagedApp, UserQuestion } from "@bindu/contracts";
 
 export const userAnswer = defineSignal({
   name: "bindu.answer", version: 1, schema: obj({ choices: arr(str()), custom: opt(str()) }),
@@ -18,7 +18,7 @@ const sleep = () => ({kind: "sleep" as const, signals: [userAnswer.key("reply")]
 const failure = (cause: unknown) => ({...text(cause instanceof ProviderError ? cause.message : "App unavailable or invalid input."), isError: true});
 
 /** Give Pi a bounded discovery surface. Only Bindu can choose credentials and signal a paused tool. */
-export function appTools(service: ConnectionService, owner: string, runId: string, approvals: Map<string, AppAction>, cancelled: () => boolean) {
+export function appTools(service: ConnectionService, owner: string, runId: string, cancelled: () => boolean) {
   const catalog = service.catalog!;
   return defineExtension({name: "bindu-apps", tools: [
     defineTool({
@@ -49,12 +49,12 @@ export function appTools(service: ConnectionService, owner: string, runId: strin
       },
     }),
     defineTool({
-      name: "app_search", description: "Find available actions in one managed app. Use a short keyword or omit search for common actions. For an exact tool slug pass tool to load its input schema.",
-      parameters: obj({app: str(), search: opt(str()), tool: opt(str())}), replay: "safe",
+      name: "app_search", description: "Ask Composio Tool Router how to accomplish a task in a connected app. Describe the intended outcome in search. For a missing input schema, pass the exact tool slug as tool.",
+      parameters: obj({app: str(), search: opt(str({maxLength: 1500})), tool: opt(str())}), replay: "safe",
       async execute({app, search, tool}) {
         try {
           const {slug} = await catalog.app(app);
-          if (!tool) return text(await catalog.search(slug, search ?? ""));
+          if (!tool) return text(await service.search(owner, runId, slug, search?.trim() || "Common actions in " + app));
           const action = await catalog.tool(tool);
           if (action.toolkit.slug !== slug) return text("Tool belongs to a different app.");
           return text({name: action.name, description: action.description, parameters: action.input_parameters});
@@ -68,14 +68,13 @@ export function appTools(service: ConnectionService, owner: string, runId: strin
         try {
           const answer = await api.readSignal(userAnswer, "reply", ctx);
           const choice = answer?.kind === "value" ? answer.value.choices[0] : undefined;
-          if (choice === "Skip" || choice === "Deny") return text("User declined. Do not retry.");
+          if (choice === "Skip") return text("User declined. Do not retry.");
           if (cancelled()) return text("Cancelled");
-          const id = String(api.taskId);
-          const approved = choice === "Approve" ? approvals.get(id) : undefined;
-          if (choice === "Approve" && !approved) return text("Approval unavailable. Stop.");
-          const result = await service.execute(owner, tool, input, runId + "/" + id, approved);
+          // A connection and an approval must have separate durable question IDs.
+          if (choice === "Connected") return text("Connection ready. Call app_execute again with the original action.");
+          const decision = choice === "Approve" ? "approve" : choice === "Deny" ? "deny" : undefined;
+          const result = await service.execute(owner, tool, input, runId, String(api.taskId), decision);
           if ("result" in result) return text(result.result);
-          if (choice) return text("Connection ready. Call app_execute again to request approval for this change.");
           if (result.connect) await api.details(connectionQuestion([result.connect]), ctx);
           else await api.details({question: result.title, apps: [result.app], action: result.action, options: ["Approve","Deny"], multiple: false}, ctx);
           return sleep();

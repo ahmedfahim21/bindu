@@ -18,7 +18,7 @@ export type Tool = {
   is_deprecated?: boolean;
 };
 type Page<T> = { items: T[]; next_cursor?: string };
-type Request = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
+export type Request = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 
 export const demoApp: ManagedApp = {
   slug: "fixture-inbox", name: "Demo inbox", description: "Read sample messages and draft replies.", categories: ["email"],
@@ -65,20 +65,11 @@ export class Catalog {
     return app;
   }
 
-  async search(app: string, search: string) {
-    const query = new URLSearchParams({toolkit_slug: app, limit: "30"});
-    if (search) query.set("search", search);
-    // Some finance toolkits return only writes on their first unfiltered page.
-    if (readOnlyApps.has(app)) query.set("tags", "readOnlyHint");
-    const page = await this.request<Page<Tool>>("/tools?" + query);
-    return page.items.filter(tool => tool.toolkit.slug === app && permission(tool) !== "blocked")
-      .map(tool => ({tool: tool.slug, name: tool.name, permission: permission(tool)}));
-  }
-
   async tool(slug: string) {
     if (!/^[A-Z0-9_]+$/.test(slug)) throw new ProviderError(400, "Invalid tool");
     const tool = await this.request<Tool>("/tools/" + slug);
-    if (tool.slug !== slug || !tool.version || permission(tool) === "blocked") {
+    if (tool.slug !== slug || !tool.version || !allowedTool(tool.toolkit.slug, slug) || tool.is_deprecated ||
+        (billing.test(slug) && tool.tags.some(tag => tag === "createHint" || tag === "updateHint"))) {
       throw new ProviderError(403, "This action is unavailable in Bindu.");
     }
     await this.app(tool.toolkit.slug);
@@ -86,20 +77,21 @@ export class Catalog {
   }
 }
 
-const readOnlyApps = new Set([
+export const readOnlyApps = new Set([
   "stripe", "square", "quickbooks", "ynab", "freeagent", "moneybird", "freshbooks",
   "zoho_books", "zoho_billing", "splitwise", "googleads", "metaads", "tiktok_ads", "pinterest_ads", "reddit_ads",
 ]);
 const restricted = /(?:^|_)(DELETE|PURGE|DESTROY|DROP|TRASH|TRANSFER|PAY|PAYOUTS?|REFUND|CHARGE|EXECUTE|PROXY|RAW|SQL|SHELL|EVAL|WEBHOOK|TOKENS?|SECRETS?|CREDENTIALS?|PASSWORD|API_KEY|RUN_COMMAND|HTTP_REQUEST|API_REQUEST|CUSTOM_REQUEST)(?:_|$)/;
+const billing = /_(PAYMENTS?|BILLING|PAYOUTS?)_/;
 const change = /(?:^|_)(CREATE|UPDATE|INSERT|MODIFY|PATCH|PUT|PUBLISH|UPLOAD|SEND|INVITE|ADD|SET|REMOVE|MOVE|ARCHIVE|APPEND|POST|WRITE|REVOKE|CANCEL)(?:_|$)/;
 
-/** Some actions, including Stripe report creation, carry a read hint despite a write verb. */
-export function permission(tool: Pick<Tool, "slug" | "toolkit" | "tags" | "is_deprecated">) {
-  const tags = new Set(tool.tags);
-  if (tool.is_deprecated || tags.has("destructiveHint") || restricted.test(tool.slug)) return "blocked";
-  if (tags.has("createHint") || tags.has("updateHint") || (tags.has("readOnlyHint") && change.test(tool.slug))) {
-    if (readOnlyApps.has(tool.toolkit.slug) || /_(PAYMENTS?|BILLING|PAYOUTS?)_/.test(tool.slug)) return "blocked";
-    return "approval";
-  }
-  return tags.has("readOnlyHint") ? "read" : "blocked";
+/** Keep Bindu-specific restrictions on top of the session's hint filters. */
+export function allowedTool(app: string, slug: string) {
+  return !slug.startsWith("COMPOSIO_") && !restricted.test(slug) &&
+    !(change.test(slug) && (readOnlyApps.has(app) || billing.test(slug)));
+}
+
+/** A few operations marked read-only still create resources. Require explicit approval for those slugs. */
+export function extraApproval(tool: Tool) {
+  return change.test(tool.slug) && !tool.tags.some(tag => tag === "createHint" || tag === "updateHint");
 }

@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Connection, DraftApproval, AppAction } from "@bindu/contracts";
-import { demoApp, permission } from "./catalog.js";
+import type { Continuation, Decision } from "./tool-router.js";
+import { demoApp, extraApproval } from "./catalog.js";
 import { ComposioClient, type AccountStatus } from "./composio.js";
 import { FixtureStore, ProviderError } from "./store.js";
 
 type Draft = { operationId: string; subject: string; body: string };
-type Pending = { approval: DraftApproval; draft: Draft; runId?: string };
+type Pending = { approval: DraftApproval; draft: Draft; runId?: string; continuation?: Continuation };
+type Receipt = { result: string } | { action: AppAction; pending: Continuation };
 type Account = {
+  router?: { run: string; session: string; expires: number };
   connection: Connection;
   providerAccountId?: string;
   attemptExpiresAt?: number;
@@ -63,6 +66,7 @@ export class ConnectionService {
   private markRevoked(account: Account) {
     account.connection.status = "revoked";
     delete account.connection.connectLink;
+    delete account.router;
     for (const pending of account.pending) {
       if (pending.approval.status === "pending") pending.approval.status = "stale";
     }
@@ -150,8 +154,32 @@ export class ConnectionService {
     });
   }
 
-  /** Bind approved writes to the exact app account, arguments, version and durable tool invocation. */
-  async execute(owner: string, slug: string, input: string, operation: string, approved?: AppAction) {
+  /** Reuse the router for this turn only. A pending decision always retains its original session. */
+  private async session(owner: string, account: Account, run: string, approvalTool?: string) {
+    const cached = account.router;
+    if (!approvalTool && cached?.run === run && cached.expires > Date.now()) return cached.session;
+    const session = await this.client!.router.open(owner, account.connection.app, account.providerAccountId!, approvalTool);
+    if (!approvalTool) {
+      account.router = {run, session, expires: Date.now() + 15 * 60_000};
+      await this.write(owner, account);
+    }
+    return session;
+  }
+
+  async search(owner: string, run: string, app: string, useCase: string) {
+    const client = this.client;
+    if (!client) throw new ProviderError(503, "Managed apps are disabled");
+    return this.transaction(owner, async account => {
+      if (account) await this.refresh(owner, account);
+      if (!account?.providerAccountId || account.connection.status !== "connected") {
+        throw new ProviderError(409, "Call connect_apps before searching this app.");
+      }
+      return client.router.search(await this.session(owner, account, run), app, useCase);
+    }, app);
+  }
+
+  /** Forward one durable tool invocation and its optional user answer to Composio. */
+  async execute(owner: string, slug: string, input: string, run: string, task: string, decision?: Decision) {
     const client = this.client;
     if (!client) throw new ProviderError(503, "Managed apps are disabled");
     const tool = await client.catalog.tool(slug);
@@ -159,29 +187,40 @@ export class ConnectionService {
     const args = JSON.parse(input);
     if (!args || typeof args !== "object" || Array.isArray(args)) throw new ProviderError(400, "Expected a JSON object");
     return this.transaction(owner, async account => {
-      const receiptKey = JSON.stringify([owner, operation]);
-      const receipt = await this.store.read<{result: string}>("app-actions", receiptKey);
-      if (receipt) return receipt;
+      const key = JSON.stringify([owner, run + "/" + task]);
+      const receipt = await this.store.read<Receipt>("app-actions", key);
+      if (receipt && "result" in receipt) return receipt;
+      if (decision && !receipt) throw new ProviderError(409, "This approval has expired. Stop.");
       if (account) await this.refresh(owner, account);
       if (!account?.providerAccountId || account.connection.status !== "connected") {
-        if (approved) throw new ProviderError(409, "The connection changed. Ask again before retrying.");
+        if (receipt) throw new ProviderError(409, "The connection changed. Ask again before retrying.");
         return {connect: app};
       }
       const action: AppAction = {app: app.slug, connectionId: account.connection.id, tool: slug,
         version: tool.version, preview: JSON.stringify(args, null, 2)};
-      if (approved && (approved.connectionId !== action.connectionId || approved.app !== action.app ||
-          approved.version !== action.version || approved.tool !== action.tool || approved.preview !== action.preview)) {
-        throw new ProviderError(409, "The action changed. Ask again before retrying.");
+      if (receipt) {
+        const previous = receipt.action;
+        if (previous.connectionId !== action.connectionId || previous.app !== action.app ||
+            previous.version !== action.version || previous.tool !== action.tool || previous.preview !== action.preview) {
+          throw new ProviderError(409, "The action changed. Ask again before retrying.");
+        }
+        if (!decision) return {action, app, title: tool.name};
       }
-      const write = permission(tool) === "approval";
-      if (write && !approved) return {action, app, title: tool.name};
-      if (!write) return {result: await client.execute(owner, account.providerAccountId, tool, args)};
-      // Record uncertainty before dispatch. A replay after a lost response must never repeat a write.
-      const uncertain = {result: "Outcome unknown. Do not retry. Ask the user to check the app."};
-      await this.store.write("app-actions", receiptKey, uncertain);
+      const session = receipt?.pending.session ?? await this.session(owner, account, run, extraApproval(tool) ? slug : undefined);
+      // Composio pauses changes on the first call. Journal the answer before dispatch to prevent
+      // duplicate writes on recovery, without copying ordinary read results to the provider volume.
+      const uncertain = {result: decision === "deny" ? "User declined. Do not retry." :
+        "Outcome unknown. Do not retry. Ask the user to check the app."};
+      if (decision) await this.store.write("app-actions", key, uncertain);
       try {
-        const result = await client.execute(owner, account.providerAccountId, tool, args);
-        await this.store.write("app-actions", receiptKey, {result});
+        const response = await client.router.execute(session, slug, args,
+          receipt && decision ? {pending: receipt.pending, decision} : undefined);
+        if (response.pending) {
+          await this.store.write("app-actions", key, {action, pending: response.pending});
+          return {action, app, title: tool.name};
+        }
+        const result = response.result ?? JSON.stringify({untrustedAppData: response.data}).slice(0, 24000);
+        if (decision) await this.store.write("app-actions", key, {result});
         return {result};
       } catch {
         return uncertain;
@@ -216,7 +255,12 @@ export class ConnectionService {
         id: randomUUID(), connectionId, operationId: draft.operationId,
         summary: "Create draft: " + draft.subject, status: "pending",
       };
-      current.pending.push({ approval, draft: { ...draft }, runId });
+      let continuation: Continuation | undefined;
+      if (this.client && current.providerAccountId) {
+        continuation = (await this.client.draft(ownerId, current.providerAccountId, draft)).pending;
+        if (!continuation) throw new ProviderError(503, "Gmail did not request approval.");
+      }
+      current.pending.push({ approval, draft: { ...draft }, runId, continuation });
       await this.write(ownerId, current);
       return approval;
     });
@@ -235,6 +279,10 @@ export class ConnectionService {
       }
       if (decision === "deny") {
         approval.status = "denied";
+        if (pending.continuation && this.client && account.providerAccountId) {
+          await this.client.draft(ownerId, account.providerAccountId, pending.draft,
+            {pending: pending.continuation, decision}).catch(() => {});
+        }
       } else {
         try { await this.requireConnection(ownerId, account, approval.connectionId); }
         catch (error) {
@@ -244,13 +292,19 @@ export class ConnectionService {
         if (this.client && account.providerAccountId) {
           approval.status = "uncertain";
           await this.write(ownerId, account);
-          try { await this.client.createDraft(ownerId, account.providerAccountId, pending.draft); }
-          catch { return approval; }
+          try {
+            // A card created before the session migration has no continuation yet.
+            const token = pending.continuation ?? (await this.client.draft(ownerId, account.providerAccountId, pending.draft)).pending;
+            if (!token) return approval;
+            const result = await this.client.draft(ownerId, account.providerAccountId, pending.draft, {pending: token, decision});
+            if (!result.data) return approval;
+          } catch { return approval; }
         } else {
           account.drafts.push(pending.draft);
         }
         approval.status = "approved";
       }
+      delete pending.continuation;
       await this.write(ownerId, account);
       return approval;
     });
