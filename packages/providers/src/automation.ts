@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import ipaddr from "ipaddr.js";
 import { key, ProviderError } from "./store.js";
+import { filterUrl, flipkart, recognizedSearch, requestedTerm, requestedUrls, sameCategorySearch, searchUrl, sensitive } from "./browser-search.js";
 
 type Invoke = (...args: string[]) => Promise<string>;
 /** Attach only to the session Bindu started. Keep AWS credentials and CLI diagnostics out of logs. */
@@ -42,14 +43,15 @@ export async function withAgentBrowser<T>(connection: {url: string; headers: Rec
   }
 }
 
-export const browserActions = ["open", "snapshot", "click", "fill", "enter", "scroll", "screenshot", "handoff"] as const;
-export type BrowserAction = { action: typeof browserActions[number]; url?: string; ref?: string; text?: string };
+export const browserActions = ["open", "search", "snapshot", "click", "fill", "enter", "scroll", "screenshot", "handoff"] as const;
+export type BrowserAction = { action: typeof browserActions[number]; url?: string; ref?: string; text?: string; brand?: string; minStars?: string };
 export type BrowserReview = { stamp: string; summary: string; preview: string };
-export type BrowserObservation = { text: string; page?: string };
+export type BrowserPage = { digest: string; controls: Record<string, string> };
+export type BrowserObservation = { text: string; page?: BrowserPage };
 export type BrowserRequest = {
   command: BrowserAction;
   prompt: string;
-  page?: string;
+  page?: BrowserPage;
   permit?: string;
   active: () => boolean;
 };
@@ -80,7 +82,6 @@ export async function publicPage(value: string) {
   return url;
 }
 
-const sensitive = /password|passcode|one.time|verification code|security code|credit card|card number|cvv|\botp\b|\bpin\b|secret|api key/i;
 const clean = (value: string) => value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ");
 
 /** Strip editable values and their nested text from the accessibility tree. */
@@ -124,13 +125,63 @@ function browsingLink(current: URL, target: URL, name: string) {
 }
 
 type Snapshot = { snapshot: string; refs?: Record<string, { role: string; name?: string }> };
-async function inspect(invoke: Invoke) {
+const viewButton = /^(?:next page|previous page|show more|load more|show less|expand|collapse|zoom in|zoom out|open menu|close menu|show filters|hide filters)$/i;
+const searchField = /^(?:search|filter)(?: .*)?$/i;
+
+/** Restrict automatic re-identification to unique, low-risk controls on the same URL.
+ * The role and label come from a fresh tree, never a model-supplied selector. */
+function viewControls(url: URL, data: Snapshot, prompt: string) {
+  const search = recognizedSearch(url, prompt);
+  const controls: Record<string, string> = {};
+  const headings: Record<string, string> = {};
+  const filters: Record<string, string> = {};
+  const lines = data.snapshot.split("\n");
+  if (search && url.origin === flipkart) {
+    // Some filter headings are unnamed clickable containers with a text child.
+    let panel = "";
+    for (const [i, line] of lines.entries()) {
+      const option = /- checkbox "([^"]+)" \[checked=false, ref=(e\d+)\]/.exec(line);
+      if (panel && option) {
+        const target = data.refs?.[option[2]];
+        if (target?.role === "checkbox" && target.name === option[1]) filters[option[2]] = panel;
+      }
+      const match = /^(\s*)- generic \[ref=(e\d+)\] clickable\b/.exec(line);
+      if (!match || !lines[i+1]?.startsWith(match[1] + "  - ")) continue;
+      const label = /^- StaticText "(BRAND|CUSTOMER RATINGS|COLOR|PRICE|DISCOUNT)"$/i.exec(lines[i+1].trim());
+      panel = label?.[1].toUpperCase() ?? "";
+      if (label && data.refs?.[match[2]]?.role === "generic" && !data.refs[match[2]].name) {
+        headings[match[2]] = label[1];
+      }
+    }
+  }
+  const groups = new Map<string,string[]>();
+  for (const [id, target] of Object.entries(data.refs ?? {})) {
+    const name = target.name || headings[id];
+    if (!name || sensitive.test(name) || name.length > 120) continue;
+    const input = ["textbox","searchbox","combobox"].includes(target.role) && searchField.test(name);
+    const dismiss = url.origin === flipkart && target.role === "button" && /^[✕×]$/.test(name)
+      && lines.some((line,i) => line.trim() === '- button "' + name + '" [ref=' + id + ']'
+        && lines[i+1]?.trim() === '- StaticText "Login"');
+    if (!input && !dismiss && !headings[id] && !(target.role === "button" && viewButton.test(name))) continue;
+    const identity = key(JSON.stringify([url.href, target.role, name]));
+    const ids = groups.get(identity) ?? [];
+    ids.push(id);
+    groups.set(identity, ids);
+  }
+  for (const [identity, ids] of groups) {
+    if (ids.length === 1 && Object.keys(controls).length < 64) controls[ids[0]] = identity;
+  }
+  return { controls, headings, search, filters };
+}
+
+async function inspect(invoke: Invoke, prompt: string) {
   const url = await publicPage((await invoke("get", "url")).trim());
   const data = JSON.parse(await invoke("snapshot", "--json")).data as Snapshot;
   if ((await invoke("get", "url")).trim() !== url.href) reject("Page changed. Take a fresh snapshot.");
-  const page = key(JSON.stringify([url.href, data.snapshot, data.refs]));
+  const { controls, headings, search, filters } = viewControls(url, data, prompt);
+  const page = { digest:key(JSON.stringify([url.href, data.snapshot, data.refs])), controls };
   const text = JSON.stringify({ origin: url.origin, untrustedPage: pageText(data.snapshot) });
-  return { page, text, data, url };
+  return { page, text, data, url, headings, search, filters };
 }
 
 /** Approval binds the run's exact action to a fresh observation of the same session. */
@@ -144,10 +195,17 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
     if (stamp !== permit) reject("Approval expired because the page changed. No action taken.");
   }
   let args: string[];
-  if (action === "open") {
-    const url = destinationUrl(command.url ?? "");
-    const explicit = prompt.match(/https:\/\/[^\s<>"']+/gi)?.some(token => URL.parse(token)?.href === url.href);
-    if (!explicit || permit || !browsingUrl(url)) {
+  if (action === "search") {
+    if (permit) reject("Search cannot resume another action.");
+    const url = searchUrl(destinationUrl(command.url ?? ""), prompt, command);
+    await publicPage(url.href);
+    args = ["open", url.href];
+  } else if (action === "open") {
+    const requested = destinationUrl(command.url ?? "");
+    const search = recognizedSearch(requested, prompt);
+    const url = search?.url ?? requested;
+    const explicit = requestedUrls(prompt).some(token => token.href === url.href);
+    if (permit || (!search && (!explicit || !browsingUrl(url)))) {
       const pending = review("Open a website in your saved browser?", url.href);
       if (pending) return pending;
     }
@@ -156,13 +214,24 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
   } else if (action === "scroll") {
     args = ["scroll", "down", "600"];
   } else {
-    const { page, data, url, text: snapshot } = await inspect(invoke);
+    const { page, data, url, text: snapshot, headings, search, filters } = await inspect(invoke, prompt);
     if (action === "snapshot") return { page, text: snapshot };
     if (!ref || !/^@?e[0-9]{1,6}$/.test(ref)) reject("Use a reference from the latest snapshot.");
-    const id = ref.replace(/^@/, "");
+    let id = ref.replace(/^@/, "");
+    const stale = page.digest !== request.page?.digest;
+    function refreshed() {
+      return { page, text:"Page changed. No action taken. Use these fresh references. " + snapshot };
+    }
+    if (stale) {
+      if (permit) reject("Approval expired because the page changed. No action taken.");
+      const identity = request.page?.controls?.[id];
+      const fresh = identity && Object.keys(page.controls).find(candidate => page.controls[candidate] === identity);
+      if (!fresh) return refreshed();
+      id = fresh;
+    }
     const target = data.refs?.[id];
-    if (!target || page !== request.page) reject("The page changed. Take a fresh snapshot before another action.");
-    const name = clean(target.name ?? "");
+    if (!target) reject("Use a reference from the latest snapshot.");
+    const name = clean(target.name || headings[id] || "");
     if (!name || name.length > 200 || sensitive.test(name)) reject("Ask for handoff to use this control.");
     if (/(?:buy now|pay now|place order|confirm purchase|transfer funds|send money)/i.test(name)) {
       reject("Ask for handoff to complete the payment manually.");
@@ -178,24 +247,31 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
       }
       // Search inputs can send keystrokes to the site. Allow only literal,
       // short terms found in the request, outside URLs and sensitive prompts.
-      routine = action === "fill" && !!text && /^(?:search|filter)(?: .*)?$/i.test(name)
-        && !sensitive.test(prompt) && (type === "search" || (target.role === "searchbox" && /^(?:text|null)?$/.test(type)))
-        && /^[\p{L}][\p{L}\p{N} -]{1,79}$/u.test(text) && prompt.replace(/https?:\/\/\S+/gi, "").includes(text);
+      routine = action === "fill" && !!text && searchField.test(name) && requestedTerm(prompt, text)
+        && (type === "search" || (target.role === "searchbox" && /^(?:text|null)?$/.test(type)));
     }
     let destination = "";
     if (action === "click") {
-      if (target.role === "link") {
+      if (search && filters[id]) {
+        const filtered = filterUrl(search, prompt, filters[id], name);
+        if (filtered) {
+          destination = filtered.href;
+          routine = true;
+        }
+      } else if (target.role === "link") {
         const href = (await invoke("get","attr",selector,"href")).trim();
         const link = URL.parse(href, url);
         if (!link || !href || href === "null") reject("Use handoff for this link.");
         destination = destinationUrl(link.href).href;
-        routine = browsingLink(url,link,name);
-      } else if (target.role === "button" && browsingUrl(url) &&
-          /^(?:next page|previous page|show more|load more|show less|expand|collapse|zoom in|zoom out|open menu|close menu|show filters|hide filters)$/i.test(name)) {
-        // An omitted type can submit a form, including when the label looks harmless.
+        routine = browsingLink(url,link,name) || (!!search && !changesState(name) &&
+          !changesState(link.pathname) && sameCategorySearch(search.url, link));
+      } else if (page.controls[id] && (headings[id] || target.role === "button") && (browsingUrl(url) || search)) {
         const type = (await invoke("get", "attr", selector, "type")).trim().toLowerCase();
         const href = (await invoke("get", "attr", selector, "href")).trim();
-        routine = type === "button" && (!href || href === "null");
+        // The full DOM text must match the heading. Never infer a form button's type.
+        const safeType = headings[id] ? (!type || type === "null") &&
+          (await invoke("get", "text", selector)).trim() === name : type === "button";
+        routine = safeType && (!href || href === "null");
       }
       args = routine && destination ? ["open", destination] : ["click", selector];
     } else if (action === "fill" && ["textbox","searchbox","combobox"].includes(target.role) &&
@@ -204,10 +280,11 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
     } else if (action === "enter" && ["textbox","searchbox","combobox"].includes(target.role)) {
       args = ["press", "Enter"];
     } else reject("Unsupported input. Use browser handoff for private fields.");
+    if (stale && !routine) return refreshed();
     // Always validate an existing permit, even if a changed destination now looks routine.
     const pending = routine && permit === undefined ? undefined : review(
       action === "click" ? "Click this control?" : action === "fill" ? "Enter this text?" : "Press Enter in this field?",
-      url.origin + "\n" + label + (destination ? "\nDestination: " + destination : "") + (action === "fill" ? "\nText: " + text : "") + "\nThis may submit information or change your account.", key(page + destination));
+      url.origin + "\n" + label + (destination ? "\nDestination: " + destination : "") + (action === "fill" ? "\nText: " + text : "") + "\nThis may submit information or change your account.", key(page.digest + destination));
     if (pending) return pending;
     if (destination) await publicPage(destination);
     if (action === "enter") {
@@ -220,6 +297,6 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
   if (action === "fill" && (await invoke("get", "value", args[1])).trimEnd() !== text) {
     throw new Error("The field did not retain the requested text.");
   }
-  const { page, text: snapshot } = await inspect(invoke);
+  const { page, text: snapshot } = await inspect(invoke, prompt);
   return { page, text: action === "fill" ? "Field value verified. " + snapshot : snapshot };
 }

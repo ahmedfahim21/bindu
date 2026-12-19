@@ -82,10 +82,11 @@ part of live acceptance.
 ### Browser tasks from chat
 
 With the Sarvam and AgentCore providers enabled, Pi can open a site, read its
-accessibility tree, scroll down, click, fill a field, press Enter, save a screenshot,
-or hand the browser to the owner. Use a complete HTTPS URL in the request.
+accessibility tree, search a supported store, scroll down, click, fill a field,
+press Enter, save a screenshot or hand the browser to the owner. Use a
+complete HTTPS URL in the request.
 The model chooses the tool. It should prefer connected apps for supported
-operations and Tavily for general research. Bindu blocks search, schedule and
+operations and Tavily for general research. Bindu blocks Tavily, schedule and
 Gmail calls after browser work starts in the same run.
 
 The provider uses an isolated CLI session with a signed CDP connection for each
@@ -104,9 +105,20 @@ The server decides which actions need approval. The model cannot override it.
   as **Show more** with an explicit button type. Bindu opens recognized links
   directly to skip click handlers. A search field can receive a short search
   term from the request.
+- For a product search on www.flipkart.com, www.amazon.in or www.amazon.com,
+  the browser can open a search directly. The request must include the HTTPS
+  origin and search terms. Flipkart also supports a brand and minimum star
+  rating. The server builds these URLs from a small set of fields. It never
+  copies arbitrary query parameters. Check the active filter labels in the
+  returned page before trusting a comparison. See [browser-search.ts](src/browser-search.ts).
+- On a validated Flipkart search page, Bindu can identify an unnamed filter
+  heading by its text child and matching DOM text. For recognized unchecked
+  brand and rating options it opens the corresponding filtered results directly.
+  Category links can keep the same search and active filters if the category
+  path and query parameters match the supported format.
 - Ask before submitting a form, sending a message, changing an account,
   entering other text, pressing Enter or using an unfamiliar control. New
-  destinations outside the recognized routes, non-pagination queries and
+  destinations outside the recognized routes, unknown query parameters and
   potentially sensitive paths also require review.
 - Use manual control for login and payment. Bindu rejects recognized credential
   fields and final payment controls such as **Place order**.
@@ -116,8 +128,12 @@ still attach unexpected effects to a browsing action.
 
 Review the origin, control, text or link destination and inspect the page before
 approving. Decisions expire in five minutes. A changed page or target invalidates
-the action. Denial stops browser work on that run. Use handoff for login or
-payment. Hand back resumes with a fresh snapshot. A lost response to an approved
+an approved action. Bindu can recover a stale reference to a routine view
+control when the new page has the same URL and a unique matching role and
+label. Otherwise it returns a fresh snapshot without acting. Repeating the
+same action on an unchanged page or repeatedly guessing filter URLs stops
+browser work after two attempts. Denial stops browser work on that run.
+Use handoff for login or payment. Hand back resumes with a fresh snapshot. A lost response to an approved
 action interrupts the run. Check the site before retrying.
 
 Use a PUBLIC AgentCore browser with no access to private infrastructure.

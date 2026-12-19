@@ -44,6 +44,45 @@ session, checked ownership and verified native recording data. Local
 regression checks passed for types, lint, the production build, unit tests,
 nine default runtime integration cases and all 31 Playwright cases.
 
+### Shopping on Flipkart
+
+The same Sarvam and AgentCore setup ran this prompt in fresh, signed-out
+browser sessions with a new bot and local store each time.
+
+> Use your browser on https://www.flipkart.com/ to find a wireless mouse. Apply the Logitech brand filter and the 4 stars & up filter. Compare the current prices of two different matching models and tell me which is cheaper and by how much. Give the names, ratings and prices you actually see. Stay signed out, no cart or purchase. If blocked, stop and tell me where.
+
+A pass required both active filter labels and two distinct models with
+matching ratings, prices and correct subtraction in the browser observations.
+We counted actual approval cards and excluded decision wait time. We stopped
+at a request for handoff or clarification. No accounts, carts or orders were
+changed. The comparison uses live listings, so prices and availability can vary.
+
+Before the changes, one of five runs fully passed. A second returned a
+useful comparison with only the brand filter active. The five runs needed
+2, 1, 1, 5 and 3 approvals respectively. Two stopped at the sign-in popup.
+
+The first two development trials surfaced a difference between searching
+with both filters and selecting checkboxes afterward. Only the first passed.
+After supporting those checkboxes, five of five passed in 44, 16, 17, 16
+and 17 seconds. One asked to open the Mouse category after the listings
+failed to load. After the category check was added, a separate 27-second
+trial explicitly followed that link and retained both filters without
+approval. A separate live Selenium submission still paused for approval
+and was denied.
+
+The final five sessions used a single filtered search each. None required
+an approval, clarification or takeover. The search opens a real results page
+with the query and filters together. This measures a supported retailer
+route and does not establish success on unfamiliar stores or signed-in tasks.
+
+| Run | Baseline approvals | Final approvals | Final comparison | Final time |
+|---|---:|---:|---|---:|
+| 1 | 2 | 0 | B175 ₹505 vs M196 ₹645, ₹140 less | 16 s |
+| 2 | 1 | 0 | B175 ₹505 vs M196 ₹645, ₹140 less | 21 s |
+| 3 | 1 | 0 | B175 ₹505 vs M196 ₹645, ₹140 less | 16 s |
+| 4 | 5 | 0 | B175 ₹505 vs M171 ₹595, ₹90 less | 18 s |
+| 5 | 3 | 0 | B175 ₹505 vs M196 ₹645, ₹140 less | 17 s |
+
 ## Workspace checks
 
 The integrated local suite passed:

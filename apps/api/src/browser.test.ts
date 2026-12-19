@@ -8,7 +8,7 @@ function pending() {
   state.bots.push({id:"a", name:"A", createdAt:"", instructions:""});
   const run = enqueue(state,"a","Open site");
   const session = {id:"session",runId:run.id,status:"automating"} as const;
-  state.browsing = {[run.id]:{session,page:"prior",signals:{}}};
+  state.browsing = {[run.id]:{session,page:{digest:"prior",controls:{}},signals:{}}};
   parkBrowser(state,run,{task:"t",review:{stamp:"exact",preview:"site",summary:"Click?"}});
   return {state,run,session,id:state.approvals[0].id};
 }
@@ -74,4 +74,28 @@ test("an expired decision cannot approve a pending click",()=>{
   state.browsing![run.id].waiting!.expires = Date.now()-1;
   expect(decideBrowser(state,run,id,true)).toBeNull();
   expect(state.browsing![run.id].signals).toEqual({});
+});
+
+test("an unsuccessful action cannot prompt indefinitely, even with a snapshot between retries",async()=>{
+  const {state,run,session} = pending();
+  state.browsing![run.id] = {session,signals:{}};
+  setStatus(state,run,"running");
+  const automate = vi.fn().mockResolvedValue({text:"unchanged",page:{digest:"same",controls:{}}});
+  const hooks = browserHooks({automate} as unknown as AgentCoreBrowserService,"owner",state,run,async()=>{});
+  for (const suffix of ["one","two"]) {
+    await hooks.step({action:"open",url:"https://example.org/search?q=chair&p[]="+suffix});
+    await hooks.step({action:"snapshot"});
+  }
+  expect(await hooks.step({action:"open",url:"https://example.org/search?q=chair&p[]=three"})).toMatch(/Repeated/);
+  expect(automate).toHaveBeenCalledTimes(4);
+});
+
+test("view controls can be used again after making progress",async()=>{
+  const {state,run,session} = pending();
+  state.browsing![run.id] = {session,signals:{}};
+  setStatus(state,run,"running");
+  let page = 0;
+  const automate = vi.fn(async()=>({text:"next",page:{digest:String(page++),controls:{e1:"more"}}}));
+  const hooks = browserHooks({automate} as unknown as AgentCoreBrowserService,"owner",state,run,async()=>{});
+  for (let n=0;n<5;n++) expect(await hooks.step({action:"click",ref:"e1"})).toBe("next");
 });

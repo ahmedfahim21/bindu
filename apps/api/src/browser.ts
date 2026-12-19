@@ -1,15 +1,16 @@
 /** Bridge durable Pi decisions to the owner-scoped browser, without exposing CDP or shell access. */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { defineExtension, defineSignal, defineTool } from "@earendil-works/pi-durable";
 import { obj, opt, str, oneOf } from "@earendil-works/pi-schema";
-import { browserActions, ProviderError, type AgentCoreBrowserService, type BrowserAction, type BrowserReview } from "@bindu/providers";
+import { browserActions, ProviderError, type AgentCoreBrowserService, type BrowserAction, type BrowserPage, type BrowserReview } from "@bindu/providers";
 import type { Approval, BrowserSession, Run } from "@bindu/contracts";
 import { decideApproval, emit, setStatus, type OwnerState } from "./state.js";
 
 export type BrowserWait = { task: string; review?: BrowserReview };
 export type BrowserFlow = {
   session?: BrowserSession;
-  page?: string;
+  page?: BrowserPage;
+  attempts?: Record<string, number>;
   waiting?: { task: string; approvalId?: string; stamp?: string; expires: number };
   signals: Record<string, string>;
   stopped?: string;
@@ -65,6 +66,7 @@ export function browserChanged(state: OwnerState, run: Run, session: BrowserSess
   if (!flow || flow.session?.id !== session.id) return false;
   flow.session = session;
   delete flow.page;
+  delete flow.attempts;
   const pending = flow.waiting;
   if (run.status !== "waiting" || !pending) return false;
   staleBrowserApproval(state, run);
@@ -112,7 +114,7 @@ export function browserHooks(service: AgentCoreBrowserService, owner: string, st
       }
       try {
         if (!flow.session) {
-          if (command.action !== "open") return "First open the requested HTTPS URL.";
+          if (command.action !== "open" && command.action !== "search") return "First open or search the requested HTTPS site.";
           flow.session = await service.start(owner, run.id);
           emit(state, run.id, {type:"browser", session:{...flow.session}});
           await save();
@@ -126,6 +128,7 @@ export function browserHooks(service: AgentCoreBrowserService, owner: string, st
           flow.session = await service.takeOver(owner, session.id);
           emit(state, run.id, {type:"browser", session:{...flow.session}});
           delete flow.page;
+          delete flow.attempts;
           await save();
           return {};
         }
@@ -134,6 +137,21 @@ export function browserHooks(service: AgentCoreBrowserService, owner: string, st
           emit(state, run.id, {type:"artifact", artifact});
           await save();
           return "Private screenshot saved in the bot’s screen.";
+        }
+        // A resumed approval belongs to the original attempt. Bound retries even
+        // when the model alternates a failing action with a snapshot.
+        if (!permit && !["scroll","snapshot"].includes(command.action)) {
+          const id = command.ref?.replace(/^@/, "");
+          const target = id && [flow.page?.digest, flow.page?.controls?.[id] ?? id];
+          const route = command.url && URL.parse(command.url);
+          const filters = command.action === "open" && route && route.pathname === "/search" && route.searchParams.has("p[]");
+          const intent = filters ? [route.origin, route.pathname, route.searchParams.get("q")] :
+            [command.action, command.url, target, command.text, command.brand, command.minStars];
+          const signature = createHash("sha256").update(JSON.stringify(intent)).digest("hex");
+          flow.attempts ??= {};
+          const attempts = (flow.attempts[signature] ?? 0) + 1;
+          flow.attempts[signature] = attempts;
+          if (attempts > 2) return flow.stopped = "Repeated browser action stopped. Report what you verified and what remains blocked.";
         }
         if (permit && permit !== "returned") {
           // A crash after this save must never reissue an approved external action.
@@ -149,6 +167,9 @@ export function browserHooks(service: AgentCoreBrowserService, owner: string, st
       } catch (error) {
         console.warn("BrowserActionFailed",run.id,command.action,error instanceof Error ? error.name : "unknown");
         if (error instanceof ProviderError && !permit) return error.message;
+        if (error instanceof ProviderError && error.message.startsWith("Approval expired")) {
+          return flow.stopped = error.message;
+        }
         flow.uncertain = !!permit && permit !== "returned";
         return flow.stopped = flow.uncertain ? "Browser result uncertain. Do not retry. Ask the user to check the site." :
           "The browser could not read that page. Stop browser work.";
@@ -161,8 +182,8 @@ export type BrowserHooks = ReturnType<typeof browserHooks>;
 export function browserExtension(hooks: BrowserHooks) {
   return defineExtension({name:"bindu-browser",tools:[defineTool({
     name:"browser",
-    description:"Operate a real website, one action per turn. open(url) returns an accessibility snapshot. Use snapshot to refresh. Use click(ref), fill(ref,text), enter(ref) as needed. Bindu handles approvals automatically for consequential or ambiguous actions. Follow ordinary links and page controls without asking in chat. scroll moves down. screenshot saves a private image for the user. handoff pauses for manual login. Never request passwords in chat.",
-    parameters:obj({action:oneOf(browserActions),url:opt(str({maxLength:2048})),ref:opt(str({maxLength:10})),text:opt(str({maxLength:500}))}),
+    description:"Operate a real website, one action per turn. For Flipkart and Amazon.in or Amazon.com product lookups start with search(url,text) using the user-provided site and literal product term. On Flipkart include optional brand and minStars (digit string) in the same search. Verify filter labels and prices on the returned page. Never guess filter URLs. Otherwise open(url) returns an accessibility snapshot. Use snapshot to refresh. Use click(ref), fill(ref,text), enter(ref) as needed. Bindu handles approvals automatically for consequential or ambiguous actions. Follow ordinary links and page controls without asking in chat. scroll moves down. screenshot saves a private image for the user. handoff pauses for manual login. Never request passwords in chat.",
+    parameters:obj({action:oneOf(browserActions),url:opt(str({maxLength:2048})),ref:opt(str({maxLength:10})),text:opt(str({maxLength:500})),brand:opt(str({maxLength:80})),minStars:opt(str({maxLength:1}))}),
     executionMode:"sequential",
     replay:"unsafe",
     async execute(command, api, ctx) {

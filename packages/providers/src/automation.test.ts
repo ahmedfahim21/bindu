@@ -113,3 +113,183 @@ test("routine navigation runs autonomously while consequential or ambiguous cont
   assert.ok("stamp" in await perform("searchbox","Search","search","enter"));
   assert.deepEqual(actions,[]);
 });
+
+test("store searches use only requested terms, filters and origins, with no arbitrary parameters", async t => {
+  t.mock.method(dns, "lookup", async () => [{address:"8.8.8.8"}]);
+  const calls: string[][] = [];
+  const url = "https://www.flipkart.com/";
+  const prompt = "Find green shirts on " + url + " by Acme with 3 stars or higher";
+  const invoke = async (...args: string[]) => {
+    if (args[1] === "url") return url;
+    if (args[0] === "snapshot") return JSON.stringify({data:{snapshot:"results"}});
+    calls.push(args);
+    return "";
+  };
+  const run = (command: BrowserAction, request = prompt) => operate(invoke, "s", {command,prompt:request,active:()=>true});
+  const command = {action:"search",url,text:"green shirts",brand:"Acme",minStars:"3"} as const;
+  const canonical = url + "search?q=green+shirts&p%5B%5D=facets.brand%5B%5D%3DAcme&p%5B%5D=facets.rating%5B%5D%3D3%E2%98%85+%26+above";
+  assert.ok("page" in await run(command));
+  assert.ok("page" in await run({action:"open",url:canonical}));
+  assert.deepEqual(calls,[["open",canonical],["open",canonical]]);
+  calls.length = 0;
+  for (const unsafe of [
+    canonical + "&redirect=checkout", canonical + "&q=other", canonical + "#delete",
+    canonical.replace("green+shirts","private"), canonical.replace("Acme","Other"),
+    canonical.replace("3%E2","4%E2"), canonical.replace("www.flipkart.com","www.flipkart.com.other.org"),
+    canonical.replace("brand","cart"), canonical.replace("green+shirts","green%26order"),
+  ]) assert.ok("stamp" in await run({action:"open",url:unsafe}));
+  for (const fields of [{brand:"Ac"}, {text:"shirts&buy=1"}, {minStars:"4"}, {url:"https://www.amazon.in/"}]) {
+    await assert.rejects(run({...command,...fields}));
+  }
+  await assert.rejects(run(command,prompt+" and my password"));
+  assert.deepEqual(calls,[]);
+  const amazon = "https://www.amazon.in/";
+  await run({action:"search",url:amazon,text:"green shirts"},"Find green shirts at " + amazon);
+  assert.deepEqual(calls,[["open",amazon+"s?k=green+shirts"]]);
+});
+
+test("a stale view reference follows a unique match, never a replacement, duplicate or submit", async t => {
+  t.mock.method(dns, "lookup", async () => [{address:"8.8.8.8"}]);
+  const clicked: string[] = [];
+  let url = "https://example.org/";
+  let type = "button";
+  const more = {role:"button",name:"Show more"};
+  let refs: Record<string,typeof more> = {e1:more};
+  const invoke = async (...args: string[]) => {
+    if (args[0] === "snapshot") return JSON.stringify({data:{snapshot:"page",refs}});
+    if (args[1] === "url") return url;
+    if (args[1] === "attr") return args[3] === "type" ? type : "";
+    clicked.push(args.join(" "));
+    return "";
+  };
+  const base = {active:()=>true, prompt:"Show me more"};
+  const first = await operate(invoke,"s",{...base,command:{action:"snapshot"}});
+  assert.ok("page" in first);
+  const click = () => operate(invoke,"s",{...base,page:first.page,command:{action:"click",ref:"e1"}});
+  refs = {e1:{role:"button",name:"Submit"},e2:more};
+  await click();
+  assert.deepEqual(clicked,["click @e2"]);
+  type = "submit";
+  const changed = await click();
+  assert.ok("text" in changed && changed.text.includes("No action taken"));
+  type = "button";
+  refs.e3 = more;
+  await click();
+  delete refs.e3;
+  url += "another";
+  await click();
+  assert.deepEqual(clicked,["click @e2"]);
+});
+
+test("unnamed filter panels need a known search, a matching text child and matching DOM text", async t => {
+  t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8"}]);
+  const base = {active:()=>true,prompt:"Find headphones on https://www.flipkart.com/"};
+  let url = "https://www.flipkart.com/search?q=headphones";
+  let dom = "BRAND";
+  const clicks: string[] = [];
+  const invoke = async (...args: string[]) => {
+    if (args[1] === "url") return url;
+    if (args[0] === "snapshot") return JSON.stringify({data:{
+      snapshot:'- generic [ref=e7] clickable [onclick]\n  - StaticText "BRAND"',refs:{e7:{role:"generic"}}
+    }});
+    if (args[1] === "attr") return "null";
+    if (args[1] === "text") return dom;
+    clicks.push(args.join(" "));
+    return "";
+  };
+  async function panel() {
+    const snap = await operate(invoke,"s",{...base,command:{action:"snapshot"}});
+    assert.ok("page" in snap);
+    return operate(invoke,"s",{...base,page:snap.page,command:{action:"click",ref:"e7"}});
+  }
+  assert.ok("page" in await panel());
+  dom = "BRAND Buy";
+  assert.ok("stamp" in await panel());
+  url = "https://www.flipkart.com/checkout";
+  await assert.rejects(panel(),/handoff/);
+  assert.deepEqual(clicks,["click @e7"]);
+});
+
+test("a requested storefront checkbox opens a validated search and preserves other filters", async t => {
+  t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8"}]);
+  const base = {active:()=>true,prompt:"Find headphones at https://www.flipkart.com/ by Acme with 4 stars & up"};
+  let url = "https://www.flipkart.com/search?q=headphones";
+  let panel = "BRAND", name = "Acme";
+  const opened: string[] = [];
+  const invoke = async (...args: string[]) => {
+    if (args[1] === "url") return url;
+    if (args[0] === "snapshot") return JSON.stringify({data:{
+      snapshot:'- generic [ref=e5] clickable [onclick]\n  - StaticText "' + panel +
+        '"\n- checkbox "' + name + '" [checked=false, ref=e6] clickable [cursor:pointer]',
+      refs:{e5:{role:"generic"},e6:{role:"checkbox", name}}
+    }});
+    assert.equal(args[0],"open");
+    url = args[1];
+    opened.push(url);
+    return "";
+  };
+  async function choose() {
+    const snap = await operate(invoke,"s",{...base,command:{action:"snapshot"}});
+    assert.ok("page" in snap);
+    return operate(invoke,"s",{...base,page:snap.page,command:{action:"click",ref:"e6"}});
+  }
+  assert.ok("page" in await choose());
+  panel = "CUSTOMER RATINGS";
+  name = "3★ & above";
+  assert.ok("stamp" in await choose());
+  name = "4★ & above";
+  assert.ok("page" in await choose());
+  assert.equal(opened.length,2);
+  assert.deepEqual(new URL(url).searchParams.getAll("p[]"),["facets.brand[]=Acme","facets.rating[]=4★ & above"]);
+});
+
+test("a category link may retain the exact active search, never extra actions or changed filters", async t => {
+  t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8"}]);
+  const base = {active:()=>true,prompt:"Find headphones at https://www.flipkart.com/ by Acme with 4 stars & up"};
+  const url = "https://www.flipkart.com/search?q=headphones&p[]=facets.brand[]=Acme&p[]=facets.rating[]=4%E2%98%85+%26+above";
+  const path = "/audio/headphones/pr?sid=abc,def&q=headphones&p[]=facets.rating%255B%255D%3D4%25E2%2598%2585%2B%2526%2Babove&p[]=facets.brand%255B%255D%3DAcme&otracker=categorytree";
+  let href = path;
+  const calls: string[][] = [];
+  const invoke = async (...args:string[]) => {
+    if (args[1] === "url") return url;
+    if (args[0] === "snapshot") return JSON.stringify({data:{snapshot:"categories",refs:{e1:{role:"link",name:"Headphones"}}}});
+    if (args[1] === "attr") return href;
+    calls.push(args);
+    return "";
+  };
+  const snap = await operate(invoke,"s",{...base,command:{action:"snapshot"}});
+  assert.ok("page" in snap);
+  const click = () => operate(invoke,"s",{...base,page:snap.page,command:{action:"click",ref:"e1"}});
+  assert.ok("page" in await click());
+  for (href of [path+"&buy=1",path+"&sid=bad",path.replace("Acme","Other"),path.replace("audio","checkout"),
+    path.replace("4%25","3%25"),"https://other.org"+path,path.replace("q=headphones","q=private")]) {
+    assert.ok("stamp" in await click());
+  }
+  assert.deepEqual(calls,[["open","https://www.flipkart.com"+path]]);
+});
+
+test("a login popup can be dismissed after a refresh only with the same button context", async t => {
+  t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8"}]);
+  const base = {active:()=>true,prompt:"Visit https://www.flipkart.com/"};
+  let ref = "e3", context = "Login";
+  const calls: string[][] = [];
+  const invoke = async (...args:string[]) => {
+    if (args[1] === "url") return "https://www.flipkart.com/";
+    if (args[0] === "snapshot") return JSON.stringify({data:{
+      snapshot:'- generic\n  - button "✕" [ref='+ref+']\n  - StaticText "' + context + '"',
+      refs:{[ref]:{role:"button",name:"✕"}}
+    }});
+    if (args[1] === "attr") return args[3] === "type" ? "button" : "";
+    calls.push(args);
+    return "";
+  };
+  const snap = await operate(invoke,"s",{...base,command:{action:"snapshot"}});
+  assert.ok("page" in snap);
+  const click = () => operate(invoke,"s",{...base,page:snap.page,command:{action:"click",ref:"e3"}});
+  ref = "e4";
+  assert.ok("page" in await click());
+  context = "Cancel booking";
+  const result = await click();
+  assert.ok("text" in result && result.text.includes("No action taken"));
+  assert.deepEqual(calls,[["click","@e4"]]);
+});

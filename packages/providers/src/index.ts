@@ -27,7 +27,7 @@ async function body(req: Request): Promise<Record<string, unknown>> {
   }
 }
 
-export { browserActions, type BrowserAction, type BrowserReview } from "./automation.js";
+export { browserActions, type BrowserAction, type BrowserPage, type BrowserReview } from "./automation.js";
 export type { AgentCoreBrowserService } from "./agentcore-browser.js";
 
 // HTTP takeover and Pi tools must use one queue on the single-host runner.
