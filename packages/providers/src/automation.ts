@@ -11,7 +11,7 @@ import { promisify } from "node:util";
 import ipaddr from "ipaddr.js";
 import type { Page } from "playwright";
 import { key, ProviderError } from "./store.js";
-import { discoveredSearch, filterMetadata, requestedFilter, requestedTerm, requestedUrls, searchMetadata, sensitive } from "./browser-search.js";
+import { discoveredSearch, filterMetadata, requestedFilter, requestedTerm, requestedUrls, sameSearch, searchMetadata, searchPagination, sensitive } from "./browser-search.js";
 
 type Invoke = (...args: string[]) => Promise<string>;
 /** Attach only to the session Bindu started. Keep AWS credentials and CLI diagnostics out of logs. */
@@ -321,6 +321,7 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
     if (stamp !== permit) reject("Approval expired because the page changed. No action taken.");
   }
   let args: string[];
+  let route: URL | undefined;
   let searchUrl: string | undefined;
   if (!permit && (action === "scroll" || action === "snapshot" || action === "click")) searchUrl = request.page?.searchUrl;
   if (action === "search") {
@@ -333,7 +334,6 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
     if (!active()) reject("Run stopped.");
     await invoke("open", site.href);
     const current = await publicPage((await invoke("get","url")).trim());
-    let route: URL | undefined;
     if (current.origin === site.origin && browsingUrl(current) && active()) {
       const metadata = JSON.parse(await invoke("eval", searchMetadata, "--json").catch(() => "{}")).data?.result;
       route = discoveredSearch(current, metadata, text);
@@ -344,7 +344,6 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
       return {page, text:"No verified search route. Use the visible search controls. " + snapshot};
     }
     await publicPage(route.href);
-    searchUrl = key(route.href);
     args = ["open", route.href];
   } else if (action === "open") {
     const url = destinationUrl(command.url ?? "");
@@ -408,7 +407,9 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
         const link = URL.parse(href, url);
         if (!link || !href || href === "null") reject("Use handoff for this link.");
         destination = destinationUrl(link.href).href;
-        routine = browsingLink(url,link,name) || (results && filterLink(url,link,name,prompt));
+        const nextPage = searchUrl === key(url.href) && searchPagination(url,link,name);
+        if (nextPage) searchUrl = key(link.href);
+        routine = nextPage || browsingLink(url,link,name) || (results && filterLink(url,link,name,prompt));
       } else if (page.controls[id] && (headings[id] || target.role === "button") && (browsingUrl(url) || results)) {
         const type = (await invoke("get", "attr", selector, "type")).trim().toLowerCase();
         const href = (await invoke("get", "attr", selector, "href")).trim();
@@ -442,6 +443,6 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
     throw new Error("The field did not retain the requested text.");
   }
   const { page, text: snapshot, url } = await inspect(invoke, prompt);
-  if (searchUrl === key(url.href)) page.searchUrl = searchUrl;
+  if ((route && sameSearch(route,url)) || searchUrl === key(url.href)) page.searchUrl = key(url.href);
   return { page, text: action === "fill" ? "Field value verified. " + snapshot : snapshot };
 }

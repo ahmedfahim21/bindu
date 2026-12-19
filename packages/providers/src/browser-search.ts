@@ -120,3 +120,39 @@ export function searchSites(prompt: string, text?: string) {
   const urls = [...new Set(sites.map(site=>site.href))];
   return urls.length === sites.length ? urls : [];
 }
+
+/** A results page may normalize its trailing slash and attach display options.
+ * Never loosen the checks on the origin, route, term or other parameters. */
+export function sameSearch(route: URL, current: URL) {
+  if (current.origin !== route.origin || current.hash || current.username || current.password ||
+      current.pathname.replace(/\/$/,"") !== route.pathname.replace(/\/$/,"") ||
+      route.searchParams.size !== 1) return false;
+  const [[field,term]] = route.searchParams;
+  if (current.searchParams.get(field) !== term) return false;
+  for (const [name,value] of current.searchParams) {
+    if (current.searchParams.getAll(name).length !== 1) return false;
+    if (name === field) continue;
+    if (/^(?:p|page|page[_-]?(?:size|no|number)|limit|offset|per[_-]?page)$/i.test(name) && /^\d{1,6}$/.test(value)) continue;
+    if (/^page[_-]?type$/i.test(name) && /^(?:number|numeric|offset|cursor|listing|search|browse|catalog|products?|results?|grid|list)$/i.test(value)) continue;
+    return false;
+  }
+  return true;
+}
+
+/** Follow numbered result pages only when the verified query is unchanged. */
+export function searchPagination(current: URL, target: URL, label: string) {
+  if (current.origin !== target.origin || target.hash || target.username || target.password ||
+      !/^(?:next|previous|prev|page \d{1,5}|\d{1,5})(?: page)?$/i.test(label.trim())) return false;
+  const base = current.pathname.replace(/\/page\/\d+\/?$/i,"").replace(/\/$/,"");
+  if (target.pathname !== current.pathname && !(target.pathname.startsWith(base+"/") &&
+      /^\/page\/[1-9]\d{0,4}\/?$/i.test(target.pathname.slice(base.length)))) return false;
+  const keys = new Set([...current.searchParams.keys(),...target.searchParams.keys()]);
+  for (const name of keys) {
+    const before = current.searchParams.getAll(name);
+    const after = target.searchParams.getAll(name);
+    if (before.length > 1 || after.length !== 1) return false;
+    if (before[0] === after[0]) continue;
+    if (!/^(?:p|page|page[_-]?(?:no|number)|offset)$/i.test(name) || !/^\d{1,6}$/.test(after[0])) return false;
+  }
+  return target.href !== current.href;
+}

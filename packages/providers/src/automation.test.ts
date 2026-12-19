@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import dns from "node:dns/promises";
 import { chromium } from "playwright";
-import { discoveredSearch, filterMetadata, searchMetadata, searchSites, requestedTerm } from "./browser-search.js";
+import { discoveredSearch, filterMetadata, searchMetadata, searchSites, requestedTerm, sameSearch, searchPagination } from "./browser-search.js";
 import { key } from "./store.js";
 import { operate, pageText, publicPage, searchImage, type BrowserAction } from "./automation.js";
 
@@ -429,4 +429,50 @@ test("model images mask fields and frames and reject private or changed pages",a
       assert.equal(await searchImage(page,key(url)),undefined);
     }
   } finally { await browser.close(); }
+});
+
+test("only equivalent search redirects can supply images or qualify for safe pagination",()=>{
+  const origin="https://catalog.example.org";
+  const route=new URL("/search/?q=blue+chairs",origin);
+  const actual=new URL("/search?q=blue%20chairs&page_size=20&page_no=1&page_type=list",origin);
+  assert.ok(sameSearch(route,actual));
+  assert.ok(sameSearch(route,new URL("/search?q=blue+chairs&pageType=number&page=2",origin)));
+  assert.ok(sameSearch(route,route));
+  for (const url of ["/checkout?q=blue+chairs","/search?q=blue+chairs&next=/pay","/search?q=blue+chairs#private",
+    "/search?q=Other","/search?q=blue+chairs&q=Other","/search?q=blue+chairs&page_type=account",
+    "/search?q=blue+chairs&page_size=all","https://other.example.org/search?q=blue+chairs"]) {
+    assert.equal(sameSearch(route,new URL(url,origin)),false);
+  }
+  const next=new URL(actual);
+  next.searchParams.set("page_no","2");
+  assert.ok(searchPagination(actual,next,"Next"));
+  assert.ok(searchPagination(route,new URL("/search/page/2/?q=blue+chairs",origin),"Page 2"));
+  for (const url of ["/search/page/2/?q=green","/search/page/2/?q=blue+chairs&confirm=1",
+    "/search/page/2/?q=blue+chairs&q=other","/search?q=blue+chairs&offset=all","/search/page/2/delete?q=blue+chairs",
+    "https://other.example.org/search/page/2/?q=blue+chairs","/search/page/2/"]) {
+    assert.equal(searchPagination(route,new URL(url,origin),"Next"),false);
+  }
+  assert.equal(searchPagination(actual,next,"Submit"),false);
+});
+
+test("numbered search links need the exact verified page and open without click handlers",async t=>{
+  t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8"}]);
+  let url="https://catalog.example.org/?s=table";
+  const destination="https://catalog.example.org/page/2/?s=table";
+  const invoke=async (...args:string[])=>{
+    if (args[1]==="url") return url;
+    if (args[0]==="snapshot") return JSON.stringify({data:{snapshot:'- link "Page 2" [ref=e1]',refs:{e1:{role:"link",name:"Page 2"}}}});
+    if (args[1]==="attr") return destination;
+    assert.deepEqual(args,["open",destination]);
+    url=destination;
+    return "";
+  };
+  const base={prompt:"Look up table on https://catalog.example.org/",active:()=>true};
+  const snap=await operate(invoke,"s",{...base,command:{action:"snapshot"}});
+  assert.ok("page" in snap && snap.page);
+  const command={action:"click",ref:"e1"} as const;
+  assert.ok("stamp" in await operate(invoke,"s",{...base,command,page:snap.page}));
+  const result=await operate(invoke,"s",{...base,command,page:{...snap.page,searchUrl:key(url)}});
+  assert.ok("page" in result && result.page?.searchUrl===key(destination));
+  assert.equal(url,destination);
 });
