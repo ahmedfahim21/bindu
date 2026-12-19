@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { CronExpressionParser } from "cron-parser";
-import { answerQuestion, botScreen, decideApproval, dispatchOccurrence, emit, enqueue, newOwnerState, readHistory, readEvents, resolveReply, setStatus } from "./state.js";
+import { answerQuestion, botScreen, decideApproval, dispatchOccurrence, emit, enqueue, botPreviews, newOwnerState, readHistory, readEvents, resolveReply, setStatus } from "./state.js";
 import { scheduleInput } from "./schedules.js";
 import { verifyOwner } from "./auth.js";
 
@@ -12,6 +12,23 @@ function seed() {
 }
 
 describe("durable state", () => {
+  test("bot previews follow the newest turn, including images, split replies and questions", () => {
+    const state = seed();
+    const first = enqueue(state, "bot-a", "Old");
+    const next = enqueue(state, "bot-a", "New");
+    emit(state, first.id, { type:"text", text:"Late reply" });
+    expect(botPreviews(state)).toEqual({"bot-a":"New"});
+    const image = enqueue(state, "bot-b", "", ["image"]);
+    emit(state, next.id, { type:"text", text:"First" });
+    emit(state, next.id, { type:"text", text:"\npart" });
+    expect(botPreviews(state)).toEqual({"bot-a":"First part", "bot-b":"Image"});
+    emit(state, next.id, { type:"question", question:{id:"q", question:"Continue?", options:["Yes"], multiple:false} });
+    emit(state, image.id, { type:"text", text:"x".repeat(500) });
+    expect(botPreviews(state)).toEqual({"bot-a":"Continue?", "bot-b":"x".repeat(160)});
+    emit(state, next.id, { type:"text", text:"Last" });
+    expect(botPreviews(state)["bot-a"]).toBe("Last");
+  });
+
   test("a reply quotes exactly one bubble even across a question", () => {
     const state = seed();
     const runId = enqueue(state, "bot-a", "Start").id;

@@ -43,6 +43,26 @@ export function emit(state: OwnerState, runId: string, payload: EventPayload) {
   state.events.push({ id: state.nextEventId++, runId, at: new Date().toISOString(), ...payload });
 }
 
+/** Match the last visible turn of each conversation without fetching or marking chats as viewed. */
+export function botPreviews(state: OwnerState) {
+  const latest = new Map<string, Run>();
+  for (let i = state.runs.length - 1; i >= 0 && latest.size < state.bots.length; i--) {
+    const run = state.runs[i];
+    if (!latest.has(run.botId)) latest.set(run.botId, run);
+  }
+  const events = new Map<string, RunEvent[]>();
+  for (const run of latest.values()) events.set(run.id, []);
+  for (const event of state.events) events.get(event.runId)?.push(event);
+  const previews: Record<string, string> = {};
+  for (const run of latest.values()) {
+    const last = messageParts(events.get(run.id)!).at(-1);
+    const text = last && ("text" in last ? last.text : last.question);
+    const preview = (text?.trim() || run.prompt || "Image").replace(/\s+/g, " ");
+    previews[run.botId] = preview.slice(0, 160);
+  }
+  return previews;
+}
+
 /** Follow browser activity across turns, including actions after a run finished. */
 export function botScreen(state: OwnerState, botId: string): BotScreen | null {
   if (!state.bots.some(bot => bot.id === botId)) return null;

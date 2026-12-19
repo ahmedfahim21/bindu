@@ -80,6 +80,8 @@ test("native actor persists streamed events after HTTP acknowledgment and isolat
   const all = await events(await request(`${path}/${run.id}/events`));
   expect(all.map(e=>e.type)).toEqual(["status","status","text","text","status"]);
   expect(all.filter(e=>e.type==="text").map(e=>e.text).join("")).toBe("I received your message: hello");
+  expect(await parsed(await request("bots"))).toContainEqual({...bot, lastMessage:"I received your message: hello"});
+  expect(await parsed(await request("bots","GET",undefined,"fixture-bob"))).not.toContainEqual(expect.objectContaining({id:bot.id}));
   const history = `bots/${bot.id}/history`;
   expect(await parsed(await request(history))).toEqual({runs:[{ ...run, status:"completed", events:all }]});
   expect(await parsed(await request(history+"?after="+run.id))).toEqual({runs:[]});

@@ -2,6 +2,8 @@
 import type { BotAvatar } from "./avatar.js";
 
 export type Bot = { id: string; name: string; instructions: string; createdAt: string; avatar?: BotAvatar };
+/** Only the owner’s bot list includes a bounded excerpt of the latest chat message. */
+export type BotListItem = Bot & { lastMessage?: string };
 export type RunStatus = "queued" | "running" | "waiting" | "completed" | "failed" | "cancelled" | "interrupted";
 export const chatImageLimits = { count: 10, bytes: 5 * 1024 * 1024, types: ["image/jpeg", "image/png", "image/webp"] };
 /** A prompt belongs to the run itself. An assistant bubble starts at its first text event. */

@@ -4,9 +4,9 @@ import { setTimeout as wait } from "node:timers/promises";
 import { actor, setup } from "rivetkit";
 import { db, type RawAccess } from "rivetkit/db";
 import { connectionQuestion } from "./app-tools.js";
-import type { ManagedApp, QuestionAnswer, Bot, BrowserSession, Artifact, ChatCursor, ReplyTarget } from "../../../packages/contracts/src/index.js";
+import type { ManagedApp, QuestionAnswer, Bot, BotListItem, BrowserSession, Artifact, ChatCursor, ReplyTarget } from "../../../packages/contracts/src/index.js";
 import { defaultAvatar, type BotAvatar } from "@bindu/contracts/avatar";
-import { answerQuestion, pendingQuestion, botScreen, decideApproval, dispatchOccurrence, emit, enqueue, newOwnerState, readHistory, readEvents, resolveReply, setStatus, terminal } from "./state.js";
+import { answerQuestion, pendingQuestion, botScreen, decideApproval, dispatchOccurrence, emit, enqueue, botPreviews, newOwnerState, readHistory, readEvents, resolveReply, setStatus, terminal } from "./state.js";
 
 import { createSchedule, updateSchedule, deleteSchedule, listSchedules, reconcileSchedules, scheduleCommand, demoSchedule, scheduleInput } from "./schedules.js";
 import type { z } from "zod";
@@ -49,6 +49,7 @@ export const owner = actor({
   state: newOwnerState(),
   db: db(),
   vars: {
+    previews: { cursor: 0, messages: {} as Record<string, string> },
     sendingPush: false, nextPushAt: 0, viewed: {} as Record<string,number>,
     usageBuffer: {} as UsageBuffer, activeBots: {} as Record<string,true>, decidingRuns: {} as Record<string,true>,
   },
@@ -118,7 +119,13 @@ export const owner = actor({
       await finishUsage(c, id, 0, false);
     },
     retryUsage: (c, id: string, attempt: number) => finishUsage(c, id, attempt, true),
-    bots: (c) => c.state.bots,
+    bots: (c): BotListItem[] => {
+      // Reuse excerpts between polls, but always return the current names and avatars.
+      if (c.vars.previews.cursor !== c.state.nextEventId) {
+        c.vars.previews = {cursor: c.state.nextEventId, messages: botPreviews(c.state)};
+      }
+      return c.state.bots.map(bot => ({...bot, lastMessage: c.vars.previews.messages[bot.id]}));
+    },
     createBot: (c, name: string, instructions: string, avatar?: BotAvatar) => {
       const bot: Bot = { id: randomUUID(), name, instructions, avatar: avatar ?? { ...defaultAvatar }, createdAt: new Date().toISOString() };
       c.state.bots.push(bot);

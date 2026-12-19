@@ -62,7 +62,7 @@ test("streams and reconnects without duplicates; persists by bot and account", a
   await expect(page.getByTestId("assistant-reply")).toHaveText("I received your message: Hello, Bindu!");
   await createBot(page, "Writer");
   await expect(page.getByRole("log").getByText("Hello, Bindu!", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("navigation").getByText("Hello, Bindu!", { exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation").getByText("I received your message: Hello, Bindu!", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: new RegExp(name) }).click();
   await expect(page.getByTestId("assistant-reply")).toHaveText("I received your message: Hello, Bindu!");
   const second = await browser.newContext({ baseURL: new URL(firstBotUrl).origin, reducedMotion: "reduce" });
@@ -73,6 +73,24 @@ test("streams and reconnects without duplicates; persists by bot and account", a
   const unauthenticated = await request.get(`http://127.0.0.1:3001/api/bindu/bots`);
   expect(unauthenticated.status()).toBe(401);
   await second.close();
+});
+
+test("sidebar keeps the last message of an unopened bot after reload", async ({page}) => {
+  await signIn(page);
+  await createBot(page, "Garden");
+  const nav = page.getByRole("navigation", {name:"Bots"});
+  const garden = nav.locator(`a[href="${new URL(page.url()).pathname}"]`);
+  await send(page,"Water the peas");
+  const reply = "I received your message: Water the peas";
+  await expect(garden).toContainText(reply);
+  await createBot(page, "Recipes");
+  const recipes = nav.locator(`a[href="${new URL(page.url()).pathname}"]`);
+  await send(page,"Plan lunch");
+  await expect(page.getByTestId("assistant-reply")).toContainText("Plan lunch");
+  await page.reload();
+  await expect(garden).toContainText(reply);
+  await expect(recipes).toContainText("I received your message: Plan lunch");
+  await capture(nav, "sidebar-previews.png");
 });
 
 test("copy and reply apply to a single message and preserve the draft", async ({ page, context }) => {
@@ -224,7 +242,7 @@ test("schedule panel, approvals and browser artifacts", async ({ page, request }
   await send(page, "/approve Write a demo draft");
   const approval = page.getByRole("region", { name: "Approval required" });
   await approval.getByRole("button", { name: "Deny" }).click();
-  await expect(page.getByText("Action denied; nothing was executed.")).toBeVisible();
+  await expect(page.getByRole("log").getByText("Action denied; nothing was executed.")).toBeVisible();
   await send(page,"Open the browser");
   await expect(page.getByTestId("assistant-reply").last()).toHaveText("I received your message: Open the browser");
   await expect(page.getByRole("button",{name:"Open browser"})).toHaveCount(0);
@@ -1113,7 +1131,7 @@ test("inline connection survives reload, verifies the account and resumes the sa
   await expect(button).toBeEnabled();
   await page.reload();
   await button.click();
-  await expect(page.getByText("Demo inbox connected. Continuing your task.")).toBeVisible();
+  await expect(page.getByRole("log").getByText("Demo inbox connected. Continuing your task.")).toBeVisible();
   await expect(page.locator("article[id^=run-]")).toHaveCount(1);
   await expect(button).toHaveCount(0);
 });
