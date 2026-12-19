@@ -118,6 +118,104 @@ and a native rating filter without approval and paused before Buy. A separate
 signed Sarvam run paused before Submit on the Selenium demo and honored
 denial in 15 seconds. Neither check counts toward the shopping score.
 
+## Comparing browser agents with GLM fixed
+
+We kept Sarvam's `glm5.3-flash` and the signed staging browser. We chose
+the existing Bindu broker with visual search feedback. It reached all four
+shops more often than Browser Use, kept the existing review and takeover
+controls, and avoided adding a Python agent service. These results apply
+to the tasks and configurations below.
+
+### Controlled shopping tasks
+
+We used [WebMall](https://github.com/wbsg-uni-mannheim/WebMall/tree/2697d35cdfcfedcf1ade89b7ad86722db8daa8a7)
+and its [task definitions](https://github.com/wbsg-uni-mannheim/BrowserGym/blob/1aaef63d737308144f13b32e37ab5dbc3688d070/browsergym/webmall/src/browsergym/webmall/task_sets.json).
+The first ten specific-product searches and all ten cheapest-offer tasks
+used four restored WordPress shops with 4,420 published listings. We
+verified that all 52 expected offers were present. The model got the
+task text and the same instruction to check all four sites and stay
+signed out. It never saw the key. We used the first lookup as a setup
+check, so the evaluation was not blind.
+
+Each run started in a fresh local Chromium session. The isolated browser
+could load only the shops through a read-only loopback proxy. The harness
+gave each product link a short code mapped to its canonical URL. Agents
+reported codes in chat instead of submitting the WebMall answer form.
+A match required a completed response with the exact set of codes and
+evidence that the corresponding offers were served. The stricter column
+also requires navigation beyond the homepage in every shop. Correct codes
+alone do not prove that the agent checked every price. These adaptations
+and our 16-turn limit rule out direct comparison with published scores.
+
+| Configuration | Exact set | Also checked four shops | Requested approval | Median time |
+|---|---:|---:|---:|---:|
+| Bindu before changes, `81406ee` | 1/20 | 1/20 | 19/20 | 7.9 s |
+| Browser Use 0.13.14 with images | 9/20 | 6/20 | N/A | 38.0 s |
+| Revised Bindu, text only, `a3e5b86` | 7/20 | 7/20 | 12/20 | 10.6 s |
+| Same revision with images | 11/20 | 11/20 | 6/20 | 11.4 s |
+| Visual Bindu with pagination, `400ecb1` | 11/20 | 11/20 | 4/20 | 15.5 s |
+
+The [trial data](webmall-trials.csv) includes all 100 first attempts and
+ten repeats. The configurations in table order are `base`, `bu`, `text`,
+`vision` and `final`. Where a `retry` row exists for a configuration,
+category and task, it replaces the `first` row in the table. The runners
+may count tokens and images differently.
+
+The last run matched six product searches and five cheapest-offer tasks.
+One answer was incomplete, four tasks paused for approval, one asked a
+question and three ended without a final answer. No approvals were granted.
+The earlier visual run matched eight searches and three price tasks. Its
+six approvals included three page links that preserved the search terms.
+
+The Bindu trials ran the Pi agent, browser hooks, approval checks and pinned
+agent-browser CLI against local Chromium. We replaced the AWS transport and
+actor storage with local equivalents. Browser Use ran its own tool loop
+with screenshots and one action per step. Its available actions excluded
+file access, script execution, outside search and account tools. It ran
+without Bindu's approval layer. A Bindu trial stopped at the first pending
+decision. Times include unsuccessful runs that stopped early.
+
+The first concurrent runs matched 1/20 for the baseline and 5/20 for
+Browser Use. We repeated both interrupted baseline runs and all eight
+Browser Use runs with reported rate limits, including one matching run.
+The table uses the serial repeats for those cases regardless of outcome.
+The text and image comparisons kept all outcomes, including interruptions.
+Each configuration has only one scored attempt per task, and GLM's choices
+varied between runs. The four extra matches in the paired image comparison
+suggest a benefit. More runs would help measure its size.
+
+### Public store availability
+
+We used Playwright without an LLM to navigate to the five homepages in
+fresh contexts. After DOM load we waited 3.5 seconds, read the accessibility
+tree and attempted a site-declared GET search for the same product only
+when a search control was exposed. Both AgentCore resources used the same
+network, recording and execution role in ap-south-1.
+
+| Store | Local Chromium | Unsigned AgentCore | Signed AgentCore | Final signed GLM task |
+|---|---|---|---|---|
+| Croma | Denied | Denied | Location dialog | Review of Continue, 23 s |
+| Reliance Digital | Denied | Denied | Products and filters | Applied brand, then review of a product URL with an extra query parameter, 67 s |
+| Newegg | Verification | Verification | Verification | Reported verification, 19 s |
+| Staples | Denied | Denied | Maintenance | Reported maintenance, 12 s |
+| B&H Photo | Verification | Verification | Verification | Reported verification, 19 s |
+
+Only the signed browser returned searchable products and filters, on one
+store. This is a single observation per environment per site. It cannot
+establish why a store declined access or whether signing always helps.
+The five end-to-end trials used the original prompt and scoring rules
+above, with no approvals granted. No comparison met every requirement. Two runs
+requested review. The remaining three stopped at site-level blockers.
+
+A separate local Chromium test put a random price only in an image. GLM
+returned the correct price through the Pi browser tool. A separate signed
+AgentCore lookup returned a masked JPEG alongside real search results.
+The synthetic image test used local interception because the
+staging fixture failed with an additional interception connection. The
+cause of that fixture failure is unknown. Lint, type checks, 90 unit and
+provider tests and 10 default integration cases passed. Seven opt-in
+integration cases were skipped.
+
 ## Workspace checks
 
 The integrated local suite passed:

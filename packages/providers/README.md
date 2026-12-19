@@ -97,6 +97,16 @@ values are filtered. Visible site content can still reach the model and remain
 in the private conversation history. AWS records browser activity, including
 manual control. Avoid entering sensitive data in recorded sessions.
 
+GLM also receives up to four masked JPEG views per browser run from
+verified searches. The broker checks the search origin, path and query
+and permits a narrow set of paging and display parameters. It masks
+form fields, editable content, embedded frames and media, skips recognized
+password, payment, verification and dialog views, and stops sharing images
+after manual control. Capture failure falls back to text. Pixels elsewhere
+on the page can still contain personal data. These images can remain in
+the private model conversation. The user's screenshot command remains
+a separate artifact.
+
 The server decides which actions need approval. The model cannot override it.
 
 - Routine browsing runs automatically. This includes opening a low-risk URL
@@ -110,6 +120,12 @@ The server decides which actions need approval. The model cannot override it.
   The server validates the origin, path and field, then builds the query with
   only the user's literal term. No hidden fields or form values are copied.
   If no unambiguous route qualifies, the bot can use the page controls.
+  A missing search URL can resolve to a single user-supplied URL matching
+  the current origin. For requests to check all of two to five distinct
+  HTTPS homepages, `search_all` performs individual searches in sequence.
+  Only the last page's references remain usable. A numbered link can carry
+  a verified search forward if it preserves the term and changes only the
+  pagination. Bindu opens that validated destination directly.
 - On a results page, the bot can expand recognized filter groups and select
   requested options. Bindu checks the page context, control type, label and
   current state. Native and ARIA checkboxes and radio buttons must match a
