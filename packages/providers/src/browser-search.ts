@@ -1,9 +1,5 @@
-/** Build and recognize read-only searches on explicitly requested storefronts. */
-import { ProviderError } from "./store.js";
-
+/** Discover read-only searches from the current document without giving the model a script tool. */
 export const sensitive = /password|passcode|one.time|verification code|security code|credit card|card number|cvv|\botp\b|\bpin\b|secret|api key/i;
-export const flipkart = "https://www.flipkart.com";
-const amazon = new Set(["https://www.amazon.in", "https://www.amazon.com"]);
 
 export function requestedUrls(prompt: string) {
   return (prompt.match(/https:\/\/[^\s<>"']+/gi) ?? []).map(token => URL.parse(token))
@@ -17,80 +13,62 @@ export function requestedTerm(prompt: string, term: string) {
   return new RegExp("(?<![\\p{L}\\p{N}@._-])" + term + "(?![\\p{L}\\p{N}@_-]|\\.\\w)", "iu").test(words);
 }
 
-type Search = { text?: string; brand?: string; minStars?: string };
-
-/** Only these exact routes and parameters can be constructed by the search tool. */
-export function searchUrl(site: URL, prompt: string, { text, brand, minStars }: Search) {
-  const store = site.origin === flipkart;
-  if ((!store && !amazon.has(site.origin)) || !requestedUrls(prompt).some(url => url.origin === site.origin)) {
-    throw new ProviderError(400, "Search needs a supported storefront URL from the user. Otherwise use open.");
-  }
-  if (!text || !requestedTerm(prompt, text) || (brand !== undefined && !requestedTerm(prompt, brand))) {
-    throw new ProviderError(400, "Use literal search terms and brand from the request.");
-  }
-  if (!store && (brand !== undefined || minStars !== undefined)) {
-    throw new ProviderError(400, "These filters are unavailable on this store. Use the page controls.");
-  }
-  const url = new URL(store ? "/search" : "/s", site.origin);
-  url.searchParams.set(store ? "q" : "k", text);
-  if (brand !== undefined) url.searchParams.append("p[]", "facets.brand[]=" + brand);
-  if (minStars !== undefined) {
-    const words = prompt.replace(/https?:\/\/\S+/gi, "");
-    if (!/^[1-5]$/.test(minStars) || !new RegExp("\\b" + minStars + "[ +–-]*(?:stars?\\b|★)", "i").test(words)) {
-      throw new ProviderError(400, "Use the star threshold requested by the user.");
+/** This constant is the only program passed to the browser. Do not interpolate
+ * user or site input. Never collect form values, hidden fields or cookies. */
+export const searchMetadata = String.raw`(() => {
+  const routes = [];
+  for (const input of document.querySelectorAll('form input[name]')) {
+    const form = input.form;
+    if (!form || form.method !== 'get' || !['text','search'].includes(input.type) || input.disabled) continue;
+    if (form.querySelector('input[type=password],input[type=file],[formmethod=post]')) continue;
+    if (input.type === 'search' || input.getAttribute('role') === 'searchbox' || form.role === 'search'
+        || /\bsearch\b/i.test([input.placeholder, input.getAttribute('aria-label'),form.action].join(' '))) {
+      routes.push({action:form.action, field:input.name});
     }
-    url.searchParams.append("p[]", "facets.rating[]=" + minStars + "★ & above");
   }
-  return url;
-}
-
-/** Rebuild approved URLs rather than forwarding arbitrary model-provided query strings. */
-export function recognizedSearch(url: URL, prompt: string) {
-  const store = url.origin === flipkart;
-  if (url.hash || (!store && !amazon.has(url.origin)) || url.pathname !== (store ? "/search" : "/s")) return;
-  const terms: Search = {};
-  for (const [name, value] of url.searchParams) {
-    if (name === (store ? "q" : "k") && terms.text === undefined) terms.text = value;
-    else if (store && name === "p[]" && value.startsWith("facets.brand[]=") && terms.brand === undefined) {
-      terms.brand = value.slice("facets.brand[]=".length);
-    } else if (store && name === "p[]" && /^facets\.rating\[\]=[1-5]★ & above$/.test(value) && !terms.minStars) {
-      terms.minStars = value.at("facets.rating[]=".length);
-    } else return;
+  for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+    if (script.textContent.length > 100000) continue;
+    try {
+      const json = JSON.parse(script.textContent);
+      for (const site of [].concat(json['@graph'] || json)) {
+        if (site['@type'] !== 'WebSite') continue;
+        for (const item of [].concat(site.potentialAction || [])) {
+          if (item['@type'] !== 'SearchAction') continue;
+          const template = item.target?.urlTemplate || item.target;
+          if (typeof template !== 'string') continue;
+          const url = new URL(template, location.href);
+          const fields = Array.from(url.searchParams);
+          if (fields.length !== 1 || !/^\{[\w-]+\}$/.test(fields[0][1])) continue;
+          url.search = '';
+          routes.push({action:url.href,field:fields[0][0]});
+        }
+      }
+    } catch {}
   }
-  try { return { url:searchUrl(url, prompt, terms), terms }; }
-  catch (error) { if (!(error instanceof ProviderError)) throw error; }
+  return routes.slice(0,16);
+})()`;
+
+/** Use one unambiguous search endpoint. Rebuild the GET with just the query. */
+export function discoveredSearch(current: URL, metadata: unknown, text: string) {
+  if (!Array.isArray(metadata)) return;
+  const urls = new Set<string>();
+  for (const entry of metadata.slice(0,16)) {
+    if (typeof entry?.action !== "string" || typeof entry?.field !== "string") continue;
+    const url = URL.parse(entry.action, current);
+    if (!url || url.origin !== current.origin || url.username || url.password || url.search || url.hash) continue;
+    if (!/^(?:q|s|k|key(?:word)?s?|search(?:_?(?:query|text|term|key))?|query|term|text|find)$/i.test(entry.field)) continue;
+    if (!/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:search(?:[-_]?results?)?|find|catalog(?:ue)?|browse|results?|products?|s)(?:\.(?:html?|aspx?|php))?\/?$/i.test(url.pathname)
+      && url.pathname !== "/") continue;
+    url.searchParams.set(entry.field, text);
+    urls.add(url.href);
+  }
+  if (urls.size === 1) return new URL([...urls][0]);
 }
 
-/** Convert a visible unselected filter into a new search. Never execute a site's
- * checkbox handler or copy unrelated parameters from a page-supplied URL. */
-export function filterUrl(search: NonNullable<ReturnType<typeof recognizedSearch>>, prompt: string,
-  panel: string, name: string) {
-  if (search.url.origin !== flipkart) return;
-  const terms = { ...search.terms };
-  if (panel === "BRAND" && !terms.brand && requestedTerm(prompt, name)) {
-    terms.brand = name;
-  } else if (panel === "CUSTOMER RATINGS" && !terms.minStars && /^[1-5]★ & above$/i.test(name)) {
-    terms.minStars = name[0];
-  } else return;
-  try { return searchUrl(search.url, prompt, terms); }
-  catch (error) { if (!(error instanceof ProviderError)) throw error; }
-}
-
-/** Category links can wrap the current facets in a second layer of URL encoding.
- * Require the same query and complete filter set, with no extra parameters. */
-export function sameCategorySearch(search: URL, link: URL) {
-  if (search.origin !== flipkart || link.origin !== flipkart || link.hash ||
-      !/^\/(?:[a-z0-9-]+\/){1,8}pr$/.test(link.pathname)) return false;
-  const params = link.searchParams;
-  const ids = params.getAll("sid");
-  const tracking = params.getAll("otracker");
-  if (ids.length !== 1 || !/^[a-z0-9]{2,8}(?:,[a-z0-9]{2,8}){0,7}$/.test(ids[0]) ||
-      tracking.length > 1 || (tracking.length && tracking[0] !== "categorytree") ||
-      params.getAll("q").length !== 1 || params.get("q") !== search.searchParams.get("q") ||
-      [...params.keys()].some(name => !["q","p[]","sid","otracker"].includes(name))) return false;
-  const expected = search.searchParams.getAll("p[]").sort();
-  try {
-    const actual = params.getAll("p[]").map(value => decodeURIComponent(value).replaceAll("+"," ")).sort();
-    return expected.length === actual.length && expected.every((value,i) => value === actual[i]);
-  } catch { return false; }
+/** Match a requested option by complete label, including common rating thresholds. */
+export function requestedFilter(prompt: string, label: string) {
+  const value = label.replace(/\s*\([\d,.]+\)\s*$/, "").trim();
+  const rating = /^([1-5])\s*(?:★|stars?)\s*(?:&|and|or)?\s*(?:above|up|higher|\+)?$/i.exec(value);
+  if (rating) return new RegExp("\\b" + rating[1] + "[- ]*(?:stars?\\b|★)","i").test(prompt);
+  return requestedTerm(prompt, value);
 }

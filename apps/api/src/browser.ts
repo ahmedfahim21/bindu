@@ -144,9 +144,9 @@ export function browserHooks(service: AgentCoreBrowserService, owner: string, st
           const id = command.ref?.replace(/^@/, "");
           const target = id && [flow.page?.digest, flow.page?.controls?.[id] ?? id];
           const route = command.url && URL.parse(command.url);
-          const filters = command.action === "open" && route && route.pathname === "/search" && route.searchParams.has("p[]");
-          const intent = filters ? [route.origin, route.pathname, route.searchParams.get("q")] :
-            [command.action, command.url, target, command.text, command.brand, command.minStars];
+          const intent = command.action === "open" && route && route.search
+            ? [route.origin, route.pathname, [...route.searchParams.keys()].sort()]
+            : [command.action, command.url, target, command.text];
           const signature = createHash("sha256").update(JSON.stringify(intent)).digest("hex");
           flow.attempts ??= {};
           const attempts = (flow.attempts[signature] ?? 0) + 1;
@@ -182,8 +182,8 @@ export type BrowserHooks = ReturnType<typeof browserHooks>;
 export function browserExtension(hooks: BrowserHooks) {
   return defineExtension({name:"bindu-browser",tools:[defineTool({
     name:"browser",
-    description:"Operate a real website, one action per turn. For Flipkart and Amazon.in or Amazon.com product lookups start with search(url,text) using the user-provided site and literal product term. On Flipkart include optional brand and minStars (digit string) in the same search. Verify filter labels and prices on the returned page. Never guess filter URLs. Otherwise open(url) returns an accessibility snapshot. Use snapshot to refresh. Use click(ref), fill(ref,text), enter(ref) as needed. Bindu handles approvals automatically for consequential or ambiguous actions. Follow ordinary links and page controls without asking in chat. scroll moves down. screenshot saves a private image for the user. handoff pauses for manual login. Never request passwords in chat.",
-    parameters:obj({action:oneOf(browserActions),url:opt(str({maxLength:2048})),ref:opt(str({maxLength:10})),text:opt(str({maxLength:500})),brand:opt(str({maxLength:80})),minStars:opt(str({maxLength:1}))}),
+    description:"Operate a real website, one action per turn. Use search(url,text) to discover a search form on the user-provided HTTPS page and look up a literal term from their request. If unavailable, use the visible controls from the returned page. open(url) navigates to a page. Verify filters and prices from the results. Never guess URLs or query parameters. Use snapshot to refresh. Use click(ref), fill(ref,text), enter(ref) as needed. Bindu handles approvals automatically for consequential or ambiguous actions. Follow ordinary links and page controls without asking in chat. scroll moves down. screenshot saves a private image for the user. handoff pauses for manual login. Never request passwords in chat.",
+    parameters:obj({action:oneOf(browserActions),url:opt(str({maxLength:2048})),ref:opt(str({maxLength:10})),text:opt(str({maxLength:500}))}),
     executionMode:"sequential",
     replay:"unsafe",
     async execute(command, api, ctx) {

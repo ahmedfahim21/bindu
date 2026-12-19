@@ -83,10 +83,10 @@ test("an unsuccessful action cannot prompt indefinitely, even with a snapshot be
   const automate = vi.fn().mockResolvedValue({text:"unchanged",page:{digest:"same",controls:{}}});
   const hooks = browserHooks({automate} as unknown as AgentCoreBrowserService,"owner",state,run,async()=>{});
   for (const suffix of ["one","two"]) {
-    await hooks.step({action:"open",url:"https://example.org/search?q=chair&p[]="+suffix});
+    await hooks.step({action:"open",url:"https://example.org/search?query=chair&facet="+suffix});
     await hooks.step({action:"snapshot"});
   }
-  expect(await hooks.step({action:"open",url:"https://example.org/search?q=chair&p[]=three"})).toMatch(/Repeated/);
+  expect(await hooks.step({action:"open",url:"https://example.org/search?query=chair&facet=three"})).toMatch(/Repeated/);
   expect(automate).toHaveBeenCalledTimes(4);
 });
 

@@ -82,7 +82,7 @@ part of live acceptance.
 ### Browser tasks from chat
 
 With the Sarvam and AgentCore providers enabled, Pi can open a site, read its
-accessibility tree, search a supported store, scroll down, click, fill a field,
+accessibility tree, discover a search form, scroll down, click, fill a field,
 press Enter, save a screenshot or hand the browser to the owner. Use a
 complete HTTPS URL in the request.
 The model chooses the tool. It should prefer connected apps for supported
@@ -105,17 +105,16 @@ The server decides which actions need approval. The model cannot override it.
   as **Show more** with an explicit button type. Bindu opens recognized links
   directly to skip click handlers. A search field can receive a short search
   term from the request.
-- For a product search on www.flipkart.com, www.amazon.in or www.amazon.com,
-  the browser can open a search directly. The request must include the HTTPS
-  origin and search terms. Flipkart also supports a brand and minimum star
-  rating. The server builds these URLs from a small set of fields. It never
-  copies arbitrary query parameters. Check the active filter labels in the
-  returned page before trusting a comparison. See [browser-search.ts](src/browser-search.ts).
-- On a validated Flipkart search page, Bindu can identify an unnamed filter
-  heading by its text child and matching DOM text. For recognized unchecked
-  brand and rating options it opens the corresponding filtered results directly.
-  Category links can keep the same search and active filters if the category
-  path and query parameters match the supported format.
+- For search, Bindu opens the exact HTTPS address in the request. A fixed
+  metadata reader looks for a GET search form or a published SearchAction.
+  The server validates the origin, path and field, then builds the query with
+  only the user's literal term. No hidden fields or form values are copied.
+  If no unambiguous route qualifies, the bot can use the page controls.
+- On a results page, the bot can expand recognized filter groups and select
+  requested options. Bindu checks the page context, control type, label and
+  current state. A filter link may add a matching parameter on the same path
+  while preserving the existing query. The bot must verify the active filters
+  on the next page. See [browser-search.ts](src/browser-search.ts).
 - Ask before submitting a form, sending a message, changing an account,
   entering other text, pressing Enter or using an unfamiliar control. New
   destinations outside the recognized routes, unknown query parameters and
@@ -151,6 +150,14 @@ Use the same recording-enabled staging environment as the native smoke, plus
 ```sh
 BINDU_BROWSER_EVAL=1 pnpm --filter @bindu/api exec tsx scripts/browser-gate.ts
 ```
+
+For a signed-out shopping trial, append `shopping https://store.example.org/`
+with a real store root in place of the example. Use one invocation per
+store. The prompt is identical except for the URL. The trial stops at the
+first approval, clarification or takeover without granting permission. It
+writes browser observations, the answer and any pending review to a private
+temporary directory for manual scoring. Remove that directory after review.
+Choose a free `BINDU_TEST_ENGINE_PORT` when running separate local engines.
 
 Append `read`, `click`, `fill`, `deny` or `handoff` for a single case.
 The script uses ephemeral actors, synthetic identities and live services.

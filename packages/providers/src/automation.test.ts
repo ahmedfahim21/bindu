@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import dns from "node:dns/promises";
+import { chromium } from "playwright";
+import { discoveredSearch, searchMetadata } from "./browser-search.js";
 import { operate, pageText, publicPage, type BrowserAction } from "./automation.js";
 
 test("navigation blocks private addresses, credentials and special protocols", async t => {
@@ -114,40 +116,6 @@ test("routine navigation runs autonomously while consequential or ambiguous cont
   assert.deepEqual(actions,[]);
 });
 
-test("store searches use only requested terms, filters and origins, with no arbitrary parameters", async t => {
-  t.mock.method(dns, "lookup", async () => [{address:"8.8.8.8"}]);
-  const calls: string[][] = [];
-  const url = "https://www.flipkart.com/";
-  const prompt = "Find green shirts on " + url + " by Acme with 3 stars or higher";
-  const invoke = async (...args: string[]) => {
-    if (args[1] === "url") return url;
-    if (args[0] === "snapshot") return JSON.stringify({data:{snapshot:"results"}});
-    calls.push(args);
-    return "";
-  };
-  const run = (command: BrowserAction, request = prompt) => operate(invoke, "s", {command,prompt:request,active:()=>true});
-  const command = {action:"search",url,text:"green shirts",brand:"Acme",minStars:"3"} as const;
-  const canonical = url + "search?q=green+shirts&p%5B%5D=facets.brand%5B%5D%3DAcme&p%5B%5D=facets.rating%5B%5D%3D3%E2%98%85+%26+above";
-  assert.ok("page" in await run(command));
-  assert.ok("page" in await run({action:"open",url:canonical}));
-  assert.deepEqual(calls,[["open",canonical],["open",canonical]]);
-  calls.length = 0;
-  for (const unsafe of [
-    canonical + "&redirect=checkout", canonical + "&q=other", canonical + "#delete",
-    canonical.replace("green+shirts","private"), canonical.replace("Acme","Other"),
-    canonical.replace("3%E2","4%E2"), canonical.replace("www.flipkart.com","www.flipkart.com.other.org"),
-    canonical.replace("brand","cart"), canonical.replace("green+shirts","green%26order"),
-  ]) assert.ok("stamp" in await run({action:"open",url:unsafe}));
-  for (const fields of [{brand:"Ac"}, {text:"shirts&buy=1"}, {minStars:"4"}, {url:"https://www.amazon.in/"}]) {
-    await assert.rejects(run({...command,...fields}));
-  }
-  await assert.rejects(run(command,prompt+" and my password"));
-  assert.deepEqual(calls,[]);
-  const amazon = "https://www.amazon.in/";
-  await run({action:"search",url:amazon,text:"green shirts"},"Find green shirts at " + amazon);
-  assert.deepEqual(calls,[["open",amazon+"s?k=green+shirts"]]);
-});
-
 test("a stale view reference follows a unique match, never a replacement, duplicate or submit", async t => {
   t.mock.method(dns, "lookup", async () => [{address:"8.8.8.8"}]);
   const clicked: string[] = [];
@@ -181,100 +149,13 @@ test("a stale view reference follows a unique match, never a replacement, duplic
   assert.deepEqual(clicked,["click @e2"]);
 });
 
-test("unnamed filter panels need a known search, a matching text child and matching DOM text", async t => {
-  t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8"}]);
-  const base = {active:()=>true,prompt:"Find headphones on https://www.flipkart.com/"};
-  let url = "https://www.flipkart.com/search?q=headphones";
-  let dom = "BRAND";
-  const clicks: string[] = [];
-  const invoke = async (...args: string[]) => {
-    if (args[1] === "url") return url;
-    if (args[0] === "snapshot") return JSON.stringify({data:{
-      snapshot:'- generic [ref=e7] clickable [onclick]\n  - StaticText "BRAND"',refs:{e7:{role:"generic"}}
-    }});
-    if (args[1] === "attr") return "null";
-    if (args[1] === "text") return dom;
-    clicks.push(args.join(" "));
-    return "";
-  };
-  async function panel() {
-    const snap = await operate(invoke,"s",{...base,command:{action:"snapshot"}});
-    assert.ok("page" in snap);
-    return operate(invoke,"s",{...base,page:snap.page,command:{action:"click",ref:"e7"}});
-  }
-  assert.ok("page" in await panel());
-  dom = "BRAND Buy";
-  assert.ok("stamp" in await panel());
-  url = "https://www.flipkart.com/checkout";
-  await assert.rejects(panel(),/handoff/);
-  assert.deepEqual(clicks,["click @e7"]);
-});
-
-test("a requested storefront checkbox opens a validated search and preserves other filters", async t => {
-  t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8"}]);
-  const base = {active:()=>true,prompt:"Find headphones at https://www.flipkart.com/ by Acme with 4 stars & up"};
-  let url = "https://www.flipkart.com/search?q=headphones";
-  let panel = "BRAND", name = "Acme";
-  const opened: string[] = [];
-  const invoke = async (...args: string[]) => {
-    if (args[1] === "url") return url;
-    if (args[0] === "snapshot") return JSON.stringify({data:{
-      snapshot:'- generic [ref=e5] clickable [onclick]\n  - StaticText "' + panel +
-        '"\n- checkbox "' + name + '" [checked=false, ref=e6] clickable [cursor:pointer]',
-      refs:{e5:{role:"generic"},e6:{role:"checkbox", name}}
-    }});
-    assert.equal(args[0],"open");
-    url = args[1];
-    opened.push(url);
-    return "";
-  };
-  async function choose() {
-    const snap = await operate(invoke,"s",{...base,command:{action:"snapshot"}});
-    assert.ok("page" in snap);
-    return operate(invoke,"s",{...base,page:snap.page,command:{action:"click",ref:"e6"}});
-  }
-  assert.ok("page" in await choose());
-  panel = "CUSTOMER RATINGS";
-  name = "3★ & above";
-  assert.ok("stamp" in await choose());
-  name = "4★ & above";
-  assert.ok("page" in await choose());
-  assert.equal(opened.length,2);
-  assert.deepEqual(new URL(url).searchParams.getAll("p[]"),["facets.brand[]=Acme","facets.rating[]=4★ & above"]);
-});
-
-test("a category link may retain the exact active search, never extra actions or changed filters", async t => {
-  t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8"}]);
-  const base = {active:()=>true,prompt:"Find headphones at https://www.flipkart.com/ by Acme with 4 stars & up"};
-  const url = "https://www.flipkart.com/search?q=headphones&p[]=facets.brand[]=Acme&p[]=facets.rating[]=4%E2%98%85+%26+above";
-  const path = "/audio/headphones/pr?sid=abc,def&q=headphones&p[]=facets.rating%255B%255D%3D4%25E2%2598%2585%2B%2526%2Babove&p[]=facets.brand%255B%255D%3DAcme&otracker=categorytree";
-  let href = path;
-  const calls: string[][] = [];
-  const invoke = async (...args:string[]) => {
-    if (args[1] === "url") return url;
-    if (args[0] === "snapshot") return JSON.stringify({data:{snapshot:"categories",refs:{e1:{role:"link",name:"Headphones"}}}});
-    if (args[1] === "attr") return href;
-    calls.push(args);
-    return "";
-  };
-  const snap = await operate(invoke,"s",{...base,command:{action:"snapshot"}});
-  assert.ok("page" in snap);
-  const click = () => operate(invoke,"s",{...base,page:snap.page,command:{action:"click",ref:"e1"}});
-  assert.ok("page" in await click());
-  for (href of [path+"&buy=1",path+"&sid=bad",path.replace("Acme","Other"),path.replace("audio","checkout"),
-    path.replace("4%25","3%25"),"https://other.org"+path,path.replace("q=headphones","q=private")]) {
-    assert.ok("stamp" in await click());
-  }
-  assert.deepEqual(calls,[["open","https://www.flipkart.com"+path]]);
-});
-
 test("a login popup can be dismissed after a refresh only with the same button context", async t => {
   t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8"}]);
-  const base = {active:()=>true,prompt:"Visit https://www.flipkart.com/"};
+  const base = {active:()=>true,prompt:"Visit https://shop.example.org/"};
   let ref = "e3", context = "Login";
   const calls: string[][] = [];
   const invoke = async (...args:string[]) => {
-    if (args[1] === "url") return "https://www.flipkart.com/";
+    if (args[1] === "url") return "https://shop.example.org/";
     if (args[0] === "snapshot") return JSON.stringify({data:{
       snapshot:'- generic\n  - button "✕" [ref='+ref+']\n  - StaticText "' + context + '"',
       refs:{[ref]:{role:"button",name:"✕"}}
@@ -292,4 +173,103 @@ test("a login popup can be dismissed after a refresh only with the same button c
   const result = await click();
   assert.ok("text" in result && result.text.includes("No action taken"));
   assert.deepEqual(calls,[["click","@e4"]]);
+});
+
+test("discover search forms and structured data in Chromium without submitting a form or copying hidden fields", async () => {
+  const browser = await chromium.launch({executablePath:process.env.BINDU_CHROMIUM_PATH});
+  try {
+    const page = await browser.newPage();
+    const home = new URL("https://shop.example.org/");
+    async function discover(markup: string) {
+      await page.setContent('<base href="'+home.href+'">'+markup);
+      const metadata = await page.evaluate(searchMetadata);
+      assert.doesNotMatch(JSON.stringify(metadata), /private-value/);
+      return discoveredSearch(home,metadata,"blue chairs")?.href;
+    }
+    const form = '<form action="/find"><input name="query" type="search"><input name="csrf" type="hidden" value="private-value"></form>';
+    assert.equal(await discover(form),home+"find?query=blue+chairs");
+    assert.equal(await discover(form+form),home+"find?query=blue+chairs");
+    for (const unsafe of [
+      form.replace("<form","<form method=post"),form.replace("/find","https://other.example.org/find"),
+      form.replace("/find","/find?submit=true"),form.replace("/find","/checkout"),form.replace("query","redirect"),
+      form.replace("<form",'<form role="search"').replace("</form>",'<input type=password></form>'),
+      form + form.replace("/find","/search")
+    ]) assert.equal(await discover(unsafe),undefined);
+    assert.equal(await discover('<script type="application/ld+json">'+JSON.stringify({
+      "@type":"WebSite",potentialAction:{"@type":"SearchAction",target:{urlTemplate:home+"catalog?term={product}"}}
+    })+'</script>'),home+"catalog?term=blue+chairs");
+  } finally { await browser.close(); }
+});
+
+test("the browser only searches a user-provided page for literal terms using a fixed metadata reader", async t => {
+  t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8"}]);
+  const url = "https://catalog.example.org/";
+  const base = {active:()=>true,prompt:"Find blue chairs on "+url};
+  let route = "/search";
+  const opened: string[] = [];
+  const invoke = async (...args:string[]) => {
+    if (args[1] === "url") return opened.at(-1) ?? url;
+    if (args[0] === "snapshot") return JSON.stringify({data:{snapshot:"store"}});
+    if (args[0] === "eval") {
+      assert.deepEqual(args,["eval",searchMetadata,"--json"]);
+      return JSON.stringify({data:{result:[{action:route,field:"q"}]}});
+    }
+    assert.equal(args[0],"open");
+    opened.push(args[1]);
+    return "";
+  };
+  const command = {action:"search",url,text:"blue chairs"} as const;
+  for (const unsafe of [{text:"private"},{text:"chairs&pay"},{url:url+"delete"},{url:"https://other.example.org/"}]) {
+    await assert.rejects(operate(invoke,"s",{...base,command:{...command,...unsafe}}));
+  }
+  assert.deepEqual(opened,[]);
+  await operate(invoke,"s",{...base,command});
+  assert.deepEqual(opened,[url,url+"search?q=blue+chairs"]);
+  route = "https://other.example.org/search";
+  const result = await operate(invoke,"s",{...base,command});
+  assert.ok("text" in result && result.text.includes("No verified search route"));
+  assert.equal(opened.length,3);
+  const guess = await operate(invoke,"s",{...base,command:{action:"open",url:url+"find?q=blue+chairs"}});
+  assert.ok("stamp" in guess);
+});
+
+test("filters require an observed results context and user-requested options", async t => {
+  t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8"}]);
+  const base = {active:()=>true,prompt:"Find blue chairs from Acme with 3 stars or higher on https://store.example.org/"};
+  let url = "https://store.example.org/find?q=chairs";
+  let href = "?q=chairs&brand=Acme";
+  let context = '- heading "Brand"';
+  const calls: string[][] = [];
+  const invoke = async (...args:string[]) => {
+    if (args[1] === "url") return url;
+    if (args[0] === "snapshot") return JSON.stringify({data:{
+      snapshot:['- heading "Filters"',context,'  - checkbox "Acme (10)" [checked=false, ref=e1]',
+        '  - checkbox "Another" [checked=false, ref=e2]','- generic [ref=e3] clickable [onclick]',
+        '  - StaticText "Customer ratings"','  - checkbox "3 stars & up" [checked=false, ref=e4]',
+        '  - checkbox "5 stars" [checked=false, ref=e5]','- link "Acme" [ref=e6]','- StaticText "$42"'].join("\n"),
+      refs:{e1:{role:"checkbox",name:"Acme (10)"},e2:{role:"checkbox",name:"Another"},e3:{role:"generic"},
+        e4:{role:"checkbox",name:"3 stars & up"},e5:{role:"checkbox",name:"5 stars"},e6:{role:"link",name:"Acme"}}
+    }});
+    if (args[1] === "attr") return args[2]==="@e6" ? href : args[3]==="type" && args[2]!=="@e3" ? "checkbox" : "";
+    if (args[1] === "text") return "Customer ratings";
+    calls.push(args);
+    return "";
+  };
+  async function click(ref:string) {
+    const snap = await operate(invoke,"s",{...base,command:{action:"snapshot"}});
+    assert.ok("page" in snap);
+    return operate(invoke,"s",{...base,page:snap.page,command:{action:"click",ref}});
+  }
+  for (const ref of ["e1","e3","e4","e6"]) assert.ok("page" in await click(ref));
+  assert.deepEqual(calls,[["click","@e1"],["click","@e3"],["click","@e4"],["open",url+"&brand=Acme"]]);
+  calls.length = 0;
+  for (const ref of ["e2","e5"]) assert.ok("stamp" in await click(ref));
+  for (href of ["?q=chairs&brand=Acme&delete=1","?q=chairs&brand=Other","https://store.example.org/checkout"]) {
+    assert.ok("stamp" in await click("e6"));
+  }
+  context = '- form "Subscribe"';
+  assert.ok("stamp" in await click("e1"));
+  url = "https://store.example.org/account";
+  assert.ok("stamp" in await click("e4"));
+  assert.deepEqual(calls,[]);
 });
