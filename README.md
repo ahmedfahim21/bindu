@@ -63,3 +63,17 @@ To check end-to-end delivery locally, use `pnpm dev:fixture`, enable notificatio
 - Slack and Discord channels.
 
 [Implementation plan](PLAN.md) · [Deployment guide](deploy/README.md)
+
+## Optional external approvals
+
+Set `BINDU_APPROVAL_HOOK_URL` and `BINDU_APPROVAL_HOOK_SECRET` together on the API and runner. Leave both unset to use native approvals. Use HTTPS except for loopback development. The service receives private tool arguments. Only configure a trusted endpoint.
+
+The hook covers managed `app_execute` calls (including reads) and browser operations that require confirmation. Direct answers to those prompts are blocked. Legacy Gmail draft routes are disabled in this mode. Routine navigation, human browser takeover, discovery, connection management and Bindu's own schedule controls stay local.
+
+Bindu sends JSON by POST with `Authorization: Bearer <secret>`, no redirects and an eight-second timeout. Each request carries `phase`, `invocationId`, `ownerId`, `botId`, `runId`, `origin` (`conversation` or `background`), `tool`, `toolVersion`, `connectionId` and `arguments`. For browser commands, the connection is the browser session and the arguments include the command, page approval stamp and preview.
+
+1. On `review`, authenticate the request and key the proposal by owner and invocation ID. Bind every field except phase and result to the proposal. Reject changes. Respond with HTTP 200 and JSON such as `{"approvalId":"78141e17-a87d-460f-8d38-bedf7b11c10c","decision":"pending"}`. Use a UUID and one of `pending`, `allow` or `deny`. Bindu polls pending reviews or service errors every ten seconds for up to ten minutes for chat, a day for scheduled work or five minutes for browser confirmations.
+2. On `claim`, atomically grant `allow` once for an exact, unexpired, approved proposal. Return `deny` for all subsequent claims. Bindu only dispatches on explicit permission. The provider's own continuation is scoped to that same operation.
+3. On `complete`, record `result` (`executed`, `failed` or `unknown`) and acknowledge with the same UUID and `allow`. If a claim has no receipt after your execution deadline, treat the outcome as unknown. A lost receipt never triggers a second write.
+
+Run `pnpm --filter @bindu/providers test`, `pnpm --filter @bindu/api test` and `pnpm --filter @bindu/api test:integration` to exercise the hook with local fixtures.
