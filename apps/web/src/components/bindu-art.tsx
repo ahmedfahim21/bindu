@@ -13,6 +13,35 @@ export function PenUnderline({ children }: { children: string }) {
   </span>;
 }
 
+/** A pen check for confirmed connections and active schedules. */
+export function PenCheck() {
+  return <svg aria-hidden viewBox="0 0 22 19" className="size-5 shrink-0 text-teal-700 dark:text-teal-300" fill="none">
+    <path d="M2 10q3 1 6 6Q13 7 20 2" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+      pathLength="1" strokeDasharray="1" className="motion-safe:animate-[draw-check_320ms_ease-out]"/>
+  </svg>;
+}
+
+/** Small alarm clock for an empty schedule list. */
+export function ClockDoodle() {
+  return <svg aria-hidden viewBox="0 0 56 48" className="h-10 w-auto text-foreground" fill="none"
+    stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M17 37l-4 6m24-6 4 5M13 14l4 3m21-2 3-4"/>
+    <path fill="var(--sun)" d="M10 16C2 9 14 0 19 7ZM35 6c5-7 17 2 10 9Z"/>
+    <path fill="var(--paper)" d="M27 9C5 9 5 42 28 41c21-1 21-33-1-32Z"/>
+    <path d="m27 16 1 10 7 2M4 22l-2 3m49-5 3 2M24 5l5-.5"/>
+  </svg>;
+}
+
+/** A tiny monitor with the same eyes as the bot portraits. */
+export function ScreenDoodle() {
+  return <svg aria-hidden viewBox="0 0 28 26" className="size-6" fill="none"
+    stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path fill="var(--sun)" d="M4 4q10-1 19-.5 2 0 2 2l-.5 11q0 2-2 2L5 19q-2 0-2-2L2.5 6Q2 4 4 4Z"/>
+    <path stroke="#241c1a" d="M11 9v3m6-3v3"/>
+    <path d="m14 19 .2 4m-5 .4 10-.5"/>
+  </svg>;
+}
+
 /** Small pen marks for the Apps directory and its matching chat cards. */
 export function AppSparkle() {
   return <svg aria-hidden viewBox="0 0 28 24" className="inline-block h-[1.35em] w-auto align-middle" fill="none"

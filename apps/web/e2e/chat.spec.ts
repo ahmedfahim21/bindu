@@ -790,6 +790,8 @@ test.describe("mobile navigation", () => {
     const details = page.getByRole("complementary", { name: "Schedules" });
     await swipe(client, 310, 300, -190, 0);
     await expect(details).toBeVisible();
+    await expect(details.getByText("No schedules")).toBeVisible();
+    await capture(details,"mobile-schedules.png");
     expect(await details.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
     await expect(draft).toBeHidden();
     await swipe(client, 40, 300, 200, 5);
@@ -1180,4 +1182,34 @@ test("a chat card opens OAuth for the missing app and continues when both are co
   authorized = true;
   await tab.close();
   await expect.poll(() => answers,{timeout:10000}).toEqual([{choices:["Connected"]}]);
+});
+
+test("review a single app action in Bindu after reload and send only the decision", async ({page}) => {
+  const action = {app:"notion", connectionId:"notes", tool:"NOTION_CREATE_PAGE", version:"1",
+    preview:JSON.stringify({title:"Morning brief"},null,2)};
+  const question = {id:"review",question:"Create page",apps:[{name:"Notion",slug:"notion"}],
+    action,options:["Approve","Deny"],multiple:false};
+  await page.route("**/api/bindu/bots/*/history", route => route.fulfill({json:{runs:[{
+    id:"notes-run",botId:route.request().url().split("/").at(-2),createdAt:Date.now(),
+    prompt:"Create a Notion page called Morning brief.",status:"waiting",
+    events:[{id:1,runId:"notes-run",type:"question",question}],
+  }]}}));
+  await page.route("**/runs/notes-run/events?*", route => route.fulfill({contentType:"text/event-stream",body:": waiting\n\n"}));
+  const replies: unknown[] = [];
+  await page.route("**/runs/notes-run/questions/review", route => {
+    replies.push(route.request().postDataJSON());
+    return route.fulfill({json:{}});
+  });
+  await signIn(page);
+  await createBot(page,"Notes assistant");
+  const card = page.locator("#run-notes-run section").filter({hasText:"Approve this change?"});
+  await expect(card.getByText("Notion · Create page")).toBeVisible();
+  await page.reload();
+  await expect(card.locator("pre")).toHaveText(action.preview);
+  await expect(card.getByRole("button",{name:"Deny"})).toBeEnabled();
+  await expect(card.getByRole("button")).toHaveCount(2);
+  expect(replies).toEqual([]);
+  await capture(card, "app-review.png");
+  await card.getByRole("button",{name:"Approve"}).click();
+  await expect.poll(() => replies).toEqual([{choices:["Approve"]}]);
 });

@@ -4,12 +4,12 @@ import { AppQuestion } from "./app-connections";
 import { ApprovalCard, QuestionCard } from "./chat-decisions";
 import { Dictation } from "./dictation";
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { ArrowUp, Mic, Paperclip, X, LoaderCircle, Monitor, Square } from "lucide-react";
+import { ArrowUp, Mic, Paperclip, X, LoaderCircle, Square } from "lucide-react";
 import { type ApiClient, botPath, post, runPath, message } from "@/lib/api";
 import type { Approval, Bot, BotScreen, ChatRun, Run, ReplyQuote, QuestionAnswer } from "@/lib/contracts";
 import { useChatHistory } from "@/lib/use-chat-history";
 import { terminalStatuses, useRunEvents } from "@/lib/use-run-events";
-import { BotPortrait } from "./bindu-art";
+import { BotPortrait, ScreenDoodle } from "./bindu-art";
 import { BotAvatar } from "./bot-avatar";
 import { defaultAvatar } from "@bindu/contracts/avatar";
 import { chatImageLimits as limits, messageParts } from "@bindu/contracts";
@@ -172,9 +172,9 @@ export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, o
     </DialogContent>
   </Dialog>}
   {showDetails && <SchedulesPanel api={api} bot={bot} onClose={onCloseDetails}>
-    <div className="px-5 py-4">
-      <h2 className="mb-2 text-sm font-semibold">Screen</h2>
-      <Button className="w-full justify-start" variant="outline" onClick={() => setScreenOpen(true)}><Monitor /> See bot’s screen</Button>
+    <div className="px-4 py-4">
+      <h2 className="mb-3 font-semibold">Screen</h2>
+      <Button className="h-12 w-full justify-start gap-2.5 rounded-2xl px-3" variant="outline" onClick={() => setScreenOpen(true)}><ScreenDoodle /> See bot’s screen</Button>
     </div>
   </SchedulesPanel>}
   {screenOpen && <ScreenDialog api={api} bot={bot} runs={runs ?? []} fixture={fixture} onClose={() => setScreenOpen(false)} />}
