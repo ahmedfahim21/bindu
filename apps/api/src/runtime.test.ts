@@ -552,3 +552,25 @@ test("external review survives a pending poll, refuses direct answers and wakes 
     vi.unstubAllGlobals();
   }
 },30000);
+
+test("only signed-in clients can check the approval policy without reading credentials", async () => {
+  vi.stubEnv("BINDU_APPROVAL_HOOK_URL",undefined);
+  vi.stubEnv("BINDU_APPROVAL_HOOK_SECRET",undefined);
+  try {
+    const denied = await request("approval-policy","GET",undefined,"invalid");
+    expect(denied.status).toBe(401);
+    expect(await denied.json()).toEqual({error:"Authentication required"});
+    expect(await parsed(await request("approval-policy"))).toEqual({externalReview:false});
+    vi.stubEnv("BINDU_APPROVAL_HOOK_URL","https://example.invalid/secret-path");
+    const partial = await request("approval-policy");
+    expect(partial.status).toBe(500);
+    expect(await partial.json()).toEqual({error:"Request failed"});
+    vi.stubEnv("BINDU_APPROVAL_HOOK_SECRET","fixture");
+    const active = await request("approval-policy");
+    expect(active.headers.get("cache-control")).toBe("private, no-store");
+    expect(await parsed(active)).toEqual({externalReview:true});
+    expect((await request("approval-policy","POST",{})).status).toBe(404);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

@@ -1,5 +1,5 @@
 import { pushEndpoint, subscriptionInput, vapidDetails } from "./push.js";
-import { chatImages, ProviderError } from "@bindu/providers";
+import { approvalHook, chatImages, ProviderError } from "@bindu/providers";
 import { imageMessage, textMessage } from "./chat-input.js";
 import { type Client } from "rivetkit";
 import { setTimeout as wait } from "node:timers/promises";
@@ -107,6 +107,10 @@ export function createHandler(client: Client<typeof registry>, provider?: Provid
       if (!url.pathname.startsWith("/api/bindu/")) return notFound();
       const ownerId = await verifyOwner(request.headers.get("authorization"));
       if (!ownerId) return json({error:"Authentication required"}, 401);
+      // Allow clients to require external review without disclosing the service URL or credentials.
+      if (url.pathname === "/api/bindu/approval-policy" && request.method === "GET") {
+        return json({externalReview: !!approvalHook()});
+      }
       const owner = client.owner.getOrCreate([ownerId]);
       const path = url.pathname.split("/").slice(3);
       const [resource, botId, sub, id, action, itemId] = path;

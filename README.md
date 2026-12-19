@@ -68,6 +68,8 @@ To check end-to-end delivery locally, use `pnpm dev:fixture`, enable notificatio
 
 Set `BINDU_APPROVAL_HOOK_URL` and `BINDU_APPROVAL_HOOK_SECRET` together on the API and runner. Leave both unset to use native approvals. Use HTTPS except for loopback development. The service receives private tool arguments. Only configure a trusted endpoint.
 
+Authenticated clients can check `GET /api/bindu/approval-policy` before starting work. It returns `{"externalReview":true}` when configured and `{"externalReview":false}` otherwise. The check reports configuration only. The execution hook enforces each decision.
+
 The hook covers managed `app_execute` calls (including reads) and browser operations that require confirmation. Direct answers to those prompts are blocked. Legacy Gmail draft routes are disabled in this mode. Routine navigation, human browser takeover, discovery, connection management and Bindu's own schedule controls stay local.
 
 Bindu sends JSON by POST with `Authorization: Bearer <secret>`, no redirects and an eight-second timeout. Each request carries `phase`, `invocationId`, `ownerId`, `botId`, `runId`, `origin` (`conversation` or `background`), `tool`, `toolVersion`, `connectionId` and `arguments`. For browser commands, the connection is the browser session and the arguments include the command, page approval stamp and preview.
