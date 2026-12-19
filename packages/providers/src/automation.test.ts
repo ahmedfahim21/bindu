@@ -287,6 +287,7 @@ test("nested filter options require a unique live control and stay out of unrela
   const bounds = {x:8,y:10,width:100,height:20};
   const option = {...bounds,role:"radio"};
   let metadata: unknown = [option];
+  let heading = '- generic [ref=e1] clickable [onclick]';
   let section = '- group';
   let attributes = "ref=e2, checked=false";
   let name = "Blue";
@@ -294,8 +295,8 @@ test("nested filter options require a unique live control and stay out of unrela
   const invoke = async (...args:string[]) => {
     if (args[1] === "url") return url;
     if (args[0] === "snapshot") return JSON.stringify({data:{
-      snapshot:['- heading "Results"','- generic [ref=e1] clickable [onclick]','  - StaticText "Colour"',
-        section,'  - radio "' + name + '" [' + attributes + ']','- StaticText "£22"'].join("\n"),
+      snapshot:['- heading "Results"','- navigation','  '+heading,'    - StaticText "Colour"',
+        '  '+section,'    - radio "' + name + '" [' + attributes + ']','- StaticText "£22"'].join("\n"),
       refs:{e1:{role:"generic"},e2:{role:"radio",name}}
     }});
     if (args[1] === "attr") return args[3] === "role" ? "radio" : args[3] === "aria-checked" ? "false" : "";
@@ -311,6 +312,9 @@ test("nested filter options require a unique live control and stay out of unrela
     return operate(invoke,"s",{...base,page:snap.page,command:{action:"click",ref:"e2"}});
   }
   assert.ok("page" in await click());
+  heading = '- button "toggle Colour" [ref=e1]';
+  section = '- generic';
+  assert.ok("page" in await click());
   for (metadata of [null, [], [option,{...option,role:null}], [{...option,x:1}], [{...option,role:"checkbox"}]]) {
     assert.ok("stamp" in await click());
   }
@@ -324,7 +328,7 @@ test("nested filter options require a unique live control and stay out of unrela
   }
   name = "Verify you are human";
   await assert.rejects(click(),/Human verification/);
-  assert.equal(clicks,1);
+  assert.equal(clicks,2);
 });
 
 test("Chromium distinguishes unchecked filters from form, navigation and consent controls", async () => {
@@ -343,5 +347,28 @@ test("Chromium distinguishes unchecked filters from form, navigation and consent
     const options = await page.evaluate(filterMetadata) as {role:string|null}[];
     assert.equal(options.length,12);
     assert.deepEqual(options.map(o=>o.role).filter(Boolean),["checkbox","checkbox","radio"]);
+
+    const wrapped = (inputs:string) => custom.replace("Blue","<label>"+inputs+"Blue</label>");
+    const check = '<input type="checkbox">';
+    await page.setContent([wrapped(check),wrapped(check+check),wrapped('<input type="radio">'),
+      wrapped('<input type="checkbox" checked>'),wrapped('<input type="checkbox" disabled>'),
+      wrapped('<input type="checkbox" form="prefs">'),wrapped(check+'<a href="/save">Save</a>'),
+      '<form id="prefs"></form>'].join(""));
+    const composite = await page.evaluate(filterMetadata) as {role:string|null;width:number}[];
+    assert.deepEqual(composite.filter(o=>o.width>50).map(o=>o.role),["checkbox",null,null,null,null,null,null]);
   } finally { await browser.close(); }
+});
+
+test("large result trees keep requested and selected filters and omit unrelated option subtrees", () => {
+  const tree = [
+    '- heading "Brand"', '  - checkbox "Green" [checked=true, ref=e1]',
+    ...Array.from({length:400},(_,i)=>'  - checkbox "Other" [checked=false, ref=e'+(10+i)+']\n    - StaticText "Extra"'),
+    '  - checkbox "Blue" [checked=false, ref=e2]','- StaticText "Item $40"'
+  ].join("\n");
+  const text = pageText(tree,"Filter for blue");
+  assert.match(text,/Green/);
+  assert.match(text,/Blue/);
+  assert.match(text,/Item \$40/);
+  assert.doesNotMatch(text,/Other|Extra/);
+  assert.ok(text.length<=12000);
 });

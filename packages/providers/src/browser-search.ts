@@ -58,10 +58,21 @@ export const filterMetadata = String.raw`(() => {
                : !node.matches('div,span,li,button[type=button]') || node.getAttribute('aria-checked') !== 'false') return null;
     const label = node.closest('label');
     if (label && label.control !== node) return null;
+    // Some composite controls expose their accessible role on the wrapper.
+    // Only accept a single matching native option with its own label.
+    const children = node.querySelectorAll('a,button,input,select,textarea,[role],[contenteditable],[href],[formaction]');
+    if (children.length) {
+      const input = children[0];
+      if (children.length !== 1 || !(input instanceof HTMLInputElement) || input.type !== role ||
+          input.checked || input.indeterminate || input.form || input.matches(':disabled,[disabled],[aria-disabled=true],[form],[formaction]') ||
+          input.hasAttribute('role') || input.closest('label')?.control !== input) return null;
+    }
+    for (const child of node.querySelectorAll('label')) {
+      if (!child.control || child.control !== children[0]) return null;
+    }
     if (!['checkbox','radio'].includes(role) || node.form || node.closest(
       'a, [href], [form], [formaction], form, [role=form], dialog, [role=dialog], [role=alertdialog], [role=link], [inert], :disabled, [disabled], [aria-disabled=true], [aria-hidden=true]'
-    ) || node.parentElement?.closest('button, [role=button]') ||
-        node.querySelector('a,button,input,select,textarea,[role=link],[role=button],[contenteditable]')) return null;
+    ) || node.parentElement?.closest('button, [role=button]')) return null;
     return role;
   }
   const options = [];

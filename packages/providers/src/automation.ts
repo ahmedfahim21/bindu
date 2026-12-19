@@ -85,7 +85,7 @@ export async function publicPage(value: string) {
 const clean = (value: string) => value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ");
 
 /** Strip editable values and their nested text from the accessibility tree. */
-export function pageText(tree: string) {
+export function pageText(tree: string, prompt?: string) {
   let hidden = Infinity;
   const lines: string[] = [];
   for (const line of tree.split("\n")) {
@@ -99,7 +99,22 @@ export function pageText(tree: string) {
       lines.push(line.replace(/ hint="img:[^"]*"/g,""));
     }
   }
-  return lines.join("\n").slice(0, 12000);
+  const text = lines.join("\n");
+  if (!prompt || text.length <= 12000) return text.slice(0,12000);
+  // Long lists of unrelated options can consume the whole observation before
+  // the first product. Keep checked options, the requested choices and headings.
+  let skip = Infinity;
+  return lines.filter(line => {
+    const indent = line.search(/\S/);
+    if (indent > skip) return false;
+    skip = Infinity;
+    const option = /^- (?:checkbox|radio) "([^"]+)" \[[^\]]*\bchecked=false\b/.exec(line.trim());
+    if (option && !requestedFilter(prompt,option[1])) {
+      skip = indent;
+      return false;
+    }
+    return !/^- (?:listitem(?: \[level=\d+\])?|LabelText|paragraph|list|group)$/.test(line.trim());
+  }).join("\n").slice(0,12000);
 }
 
 // A link can perform a write even on GET. Inspect both its label and the actual
@@ -174,13 +189,22 @@ function viewControls(url: URL, data: Snapshot, prompt: string) {
     if (indent < 0) continue;
     if (indent > excluded) continue;
     excluded = Infinity;
-    if (/^- (?:form|dialog|alertdialog|contentinfo|navigation)\b/.test(line.trim())) {
+    if (/^- (?:form|dialog|alertdialog|contentinfo)\b/.test(line.trim())) {
       excluded = indent;
       scope = undefined;
       continue;
     }
-    if (scope !== undefined && indent < scope) scope = undefined;
+    // Navigation can contain a filter sidebar. Require a new facet inside it.
+    if (scope !== undefined && (indent < scope || /^- navigation\b/.test(line.trim()))) scope = undefined;
     const section = /^- (?:heading|group|region|complementary|StaticText|button) "([^"]+)"/.exec(line.trim());
+    const toggle = /^- button "(?:toggle|expand|collapse) ([^"]+)"/i.exec(line.trim());
+    if (toggle) {
+      // The option list can be a sibling of the toggle, outside its nested text.
+      scope = facet.test(toggle[1]) ? indent : undefined;
+      if (scope !== undefined && lines[i+1]?.search(/\S/) > indent &&
+          lines[i+1].trim() === '- StaticText "' + toggle[1] + '"') i++;
+      continue;
+    }
     if (section && facet.test(section[1])) {
       scope = indent;
     } else if (/^- (?:heading|region|complementary|group) "/.test(line.trim())) {
@@ -234,7 +258,7 @@ async function inspect(invoke: Invoke, prompt: string) {
   if ((await invoke("get", "url")).trim() !== url.href) reject("Page changed. Take a fresh snapshot.");
   const { controls, headings, results, filters } = viewControls(url, data, prompt);
   const page = { digest:key(JSON.stringify([url.href, data.snapshot, data.refs])), controls };
-  const text = JSON.stringify({ origin: url.origin, untrustedPage: pageText(data.snapshot) });
+  const text = JSON.stringify({ origin: url.origin, untrustedPage: pageText(data.snapshot, results ? prompt : undefined) });
   return { page, text, data, url, headings, results, filters };
 }
 
