@@ -2,6 +2,8 @@ packages:
   - apps/*
   - packages/*
 allowBuilds:
+  # The launcher uses the locked platform package without a postinstall download.
+  agent-browser: false
   esbuild: true
   better-sqlite3: false
   bufferutil: false
