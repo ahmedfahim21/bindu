@@ -112,7 +112,12 @@ The server decides which actions need approval. The model cannot override it.
   If no unambiguous route qualifies, the bot can use the page controls.
 - On a results page, the bot can expand recognized filter groups and select
   requested options. Bindu checks the page context, control type, label and
-  current state. A filter link may add a matching parameter on the same path
+  current state. Native and ARIA checkboxes and radio buttons must match a
+  unique live option by role and bounds. A wrapper can contain a single
+  matching labeled input. Forms, dialogs, disabled controls and ambiguous
+  matches require review. Long result snapshots omit unrelated unchecked
+  options to preserve room for products and prices.
+  A filter link may add a matching parameter on the same path
   while preserving the existing query. The bot must verify the active filters
   on the next page. See [browser-search.ts](src/browser-search.ts).
 - Ask before submitting a form, sending a message, changing an account,
@@ -120,7 +125,8 @@ The server decides which actions need approval. The model cannot override it.
   destinations outside the recognized routes, unknown query parameters and
   potentially sensitive paths also require review.
 - Use manual control for login and payment. Bindu rejects recognized credential
-  fields and final payment controls such as **Place order**.
+  fields and final payment controls such as **Place order**. Report human
+  verification challenges and stop without interacting with them.
 
 These checks rely on labels, attributes and URLs. A misleading site can
 still attach unexpected effects to a browsing action.

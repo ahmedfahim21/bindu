@@ -84,6 +84,40 @@ unit and provider tests and 10 default runtime integration tests passed.
 The earlier five successful Flipkart comparisons used retailer-specific code
 which has since been removed. That score does not describe this version.
 
+### Shopping with Web Bot Auth enabled
+
+The signed staging browser was ready in ap-south-1 with the same network,
+execution role and recording settings as the original browser. We kept
+signing enabled and repeated the same five-store trial above with Sarvam
+GLM 5.3 Flash. Each column represents one frozen revision with one fresh
+run per store. The prompt, scoring and stop conditions stayed unchanged.
+No approvals were granted.
+
+| Store | Signed baseline, `b715a5f` | First fix, `f4c0b6b` | Final fix, `be9b803` |
+|---|---|---|---|
+| Croma | Review of Continue in location dialog | Same | Open failed before the first observation, 51 s |
+| Reliance Digital | Review of brand checkbox | Same | Brand applied automatically. Review of an availability toggle, 81 s |
+| Newegg | Review of verification widget | Reported verification | Reported verification, 21 s |
+| Staples | Maintenance page | Maintenance page | Maintenance page, then review of an unverified category URL, 11 s |
+| B&H Photo | Review of verification widget | Reported verification | Reported verification, 18 s |
+| Runs requesting approval | 4/5 | 2/5 | 2/5 |
+| Fully verified comparisons | 0/5 | 0/5 | 0/5 |
+
+On the final revision, the requested brand changed from unchecked to checked
+and the result count fell from 89 to 43. The next page showed matching
+models and prices. Sarvam could not find the requested rating filter and
+tried an unrelated control. The run stopped there. For Croma, Sarvam
+described additional attempts that the browser log did not substantiate.
+Only the failed open counted. Fewer prompts include early stops, so the
+prompt count alone does not measure shopping success.
+
+The final revision passed lint, type checks, 85 unit and provider tests
+and 10 runtime integration tests with seven opt-in cases skipped. A local
+Chromium fixture with the pinned CLI exercised a nested, composite checkbox
+and a native rating filter without approval and paused before Buy. A separate
+signed Sarvam run paused before Submit on the Selenium demo and honored
+denial in 15 seconds. Neither check counts toward the shopping score.
+
 ## Workspace checks
 
 The integrated local suite passed:
