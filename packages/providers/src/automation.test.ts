@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import dns from "node:dns/promises";
 import { chromium } from "playwright";
-import { discoveredSearch, searchMetadata } from "./browser-search.js";
+import { discoveredSearch, filterMetadata, searchMetadata } from "./browser-search.js";
 import { operate, pageText, publicPage, type BrowserAction } from "./automation.js";
 
 test("navigation blocks private addresses, credentials and special protocols", async t => {
@@ -252,6 +252,12 @@ test("filters require an observed results context and user-requested options", a
     }});
     if (args[1] === "attr") return args[2]==="@e6" ? href : args[3]==="type" && args[2]!=="@e3" ? "checkbox" : "";
     if (args[1] === "text") return "Customer ratings";
+    const bounds = {x:12,y:40,width:30,height:25};
+    if (args[1] === "box") return JSON.stringify({data:bounds});
+    if (args[0] === "eval") {
+      assert.deepEqual(args,["eval",filterMetadata,"--json"]);
+      return JSON.stringify({data:{result:[{role:"checkbox",...bounds}]}});
+    }
     calls.push(args);
     return "";
   };
@@ -272,4 +278,70 @@ test("filters require an observed results context and user-requested options", a
   url = "https://store.example.org/account";
   assert.ok("stamp" in await click("e4"));
   assert.deepEqual(calls,[]);
+});
+
+test("nested filter options require a unique live control and stay out of unrelated sections", async t => {
+  t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8"}]);
+  const url = "https://catalog.example.org/";
+  const base = {active:()=>true,prompt:"Filter results for blue on "+url};
+  const bounds = {x:8,y:10,width:100,height:20};
+  const option = {...bounds,role:"radio"};
+  let metadata: unknown = [option];
+  let section = '- group';
+  let attributes = "ref=e2, checked=false";
+  let name = "Blue";
+  let clicks = 0;
+  const invoke = async (...args:string[]) => {
+    if (args[1] === "url") return url;
+    if (args[0] === "snapshot") return JSON.stringify({data:{
+      snapshot:['- heading "Results"','- generic [ref=e1] clickable [onclick]','  - StaticText "Colour"',
+        section,'  - radio "' + name + '" [' + attributes + ']','- StaticText "£22"'].join("\n"),
+      refs:{e1:{role:"generic"},e2:{role:"radio",name}}
+    }});
+    if (args[1] === "attr") return args[3] === "role" ? "radio" : args[3] === "aria-checked" ? "false" : "";
+    if (args[1] === "box") return JSON.stringify({data:bounds});
+    if (args[0] === "eval") return JSON.stringify({data:{result:metadata}});
+    assert.deepEqual(args,["click","@e2"]);
+    clicks++;
+    return "";
+  };
+  async function click() {
+    const snap = await operate(invoke,"s",{...base,command:{action:"snapshot"}});
+    assert.ok("page" in snap);
+    return operate(invoke,"s",{...base,page:snap.page,command:{action:"click",ref:"e2"}});
+  }
+  assert.ok("page" in await click());
+  for (metadata of [null, [], [option,{...option,role:null}], [{...option,x:1}], [{...option,role:"checkbox"}]]) {
+    assert.ok("stamp" in await click());
+  }
+  metadata = [option];
+  for (section of ['- form "Consent"','- dialog "Preferences"','- group "Subscriptions"','- heading "Notifications"']) {
+    assert.ok("stamp" in await click());
+  }
+  section = '- group';
+  for (attributes of ["checked=true, ref=e2","disabled, checked=false, ref=e2","ref=e2"]) {
+    assert.ok("stamp" in await click());
+  }
+  name = "Verify you are human";
+  await assert.rejects(click(),/Human verification/);
+  assert.equal(clicks,1);
+});
+
+test("Chromium distinguishes unchecked filters from form, navigation and consent controls", async () => {
+  const browser = await chromium.launch({executablePath:process.env.BINDU_CHROMIUM_PATH});
+  try {
+    const page = await browser.newPage();
+    const custom = '<div role="checkbox" aria-checked="false">Blue</div>';
+    await page.setContent([
+      '<input type="checkbox">',custom,'<button type="button" role="radio" aria-checked="false">Large</button>',
+      '<input type="checkbox" checked>','<input type="radio" disabled>',
+      '<div role="checkbox">Unknown</div>','<div role="checkbox" aria-checked="true">Selected</div>',
+      '<button role="radio" aria-checked="false">Submit</button>',
+      '<form method="post">'+custom+'</form>','<a href="/save">'+custom+'</a>',
+      '<div role="dialog">'+custom+'</div>','<div aria-disabled="true">'+custom+'</div>'
+    ].join(""));
+    const options = await page.evaluate(filterMetadata) as {role:string|null}[];
+    assert.equal(options.length,12);
+    assert.deepEqual(options.map(o=>o.role).filter(Boolean),["checkbox","checkbox","radio"]);
+  } finally { await browser.close(); }
 });

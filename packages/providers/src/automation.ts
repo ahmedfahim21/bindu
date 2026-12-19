@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import ipaddr from "ipaddr.js";
 import { key, ProviderError } from "./store.js";
-import { discoveredSearch, requestedFilter, requestedTerm, requestedUrls, searchMetadata, sensitive } from "./browser-search.js";
+import { discoveredSearch, filterMetadata, requestedFilter, requestedTerm, requestedUrls, searchMetadata, sensitive } from "./browser-search.js";
 
 type Invoke = (...args: string[]) => Promise<string>;
 /** Attach only to the session Bindu started. Keep AWS credentials and CLI diagnostics out of logs. */
@@ -167,15 +167,24 @@ function viewControls(url: URL, data: Snapshot, prompt: string) {
   const filters = new Set<string>();
   const lines = data.snapshot.split("\n");
   let scope: number | undefined;
-  for (const [i, line] of lines.entries()) {
-    if (!results) break;
+  let excluded = Infinity;
+  for (let i=0; results && i<lines.length; i++) {
+    const line = lines[i];
     const indent = line.search(/\S/);
     if (indent < 0) continue;
-    if (scope !== undefined && (indent < scope ||
-        /^- (?:form|dialog|contentinfo|navigation|region|group|complementary)\b/.test(line.trim()))) scope = undefined;
+    if (indent > excluded) continue;
+    excluded = Infinity;
+    if (/^- (?:form|dialog|alertdialog|contentinfo|navigation)\b/.test(line.trim())) {
+      excluded = indent;
+      scope = undefined;
+      continue;
+    }
+    if (scope !== undefined && indent < scope) scope = undefined;
     const section = /^- (?:heading|group|region|complementary|StaticText|button) "([^"]+)"/.exec(line.trim());
-    if (section && (facet.test(section[1]) || line.trim().startsWith("- heading "))) {
-      scope = facet.test(section[1]) ? indent : undefined;
+    if (section && facet.test(section[1])) {
+      scope = indent;
+    } else if (/^- (?:heading|region|complementary|group) "/.test(line.trim())) {
+      scope = undefined;
     }
     const container = /^- generic \[ref=(e\d+)\] clickable\b/.exec(line.trim());
     if (container && lines[i+1]?.search(/\S/) > indent) {
@@ -184,11 +193,18 @@ function viewControls(url: URL, data: Snapshot, prompt: string) {
       if (target?.role === "generic" && !target.name && label && facet.test(label)) {
         headings[container[1]] = label;
         scope = indent;
+        // The nested label belongs to the heading. Its siblings share the parent's scope.
+        i++;
+        continue;
       }
     }
-    const option = /^- (?:checkbox|radio) "([^"]+)" \[checked=false, ref=(e\d+)\]/.exec(line.trim());
-    if (option && scope !== undefined && data.refs?.[option[2]]?.name === option[1] &&
-        requestedFilter(prompt, option[1]) && !changesState(option[1])) filters.add(option[2]);
+    const option = /^- (checkbox|radio) "([^"]+)" \[([^\]]+)\]/.exec(line.trim());
+    if (!option || scope === undefined) continue;
+    const [,role,name,attributes] = option;
+    const id = /\bref=(e\d+)\b/.exec(attributes)?.[1];
+    const target = id && data.refs?.[id];
+    if (id && target && target.role === role && target.name === name && /\bchecked=false\b/.test(attributes)
+        && !/\bdisabled\b/.test(attributes) && requestedFilter(prompt,name) && !changesState(name)) filters.add(id);
   }
   const groups = new Map<string,string[]>();
   for (const [id, target] of Object.entries(data.refs ?? {})) {
@@ -220,6 +236,27 @@ async function inspect(invoke: Invoke, prompt: string) {
   const page = { digest:key(JSON.stringify([url.href, data.snapshot, data.refs])), controls };
   const text = JSON.stringify({ origin: url.origin, untrustedPage: pageText(data.snapshot) });
   return { page, text, data, url, headings, results, filters };
+}
+
+/** Require the referenced control itself to be an enabled, non-submitting
+ * option. Ambiguous or unavailable DOM evidence keeps the approval gate. */
+async function routineFilter(invoke: Invoke, selector: string, role: string) {
+  try {
+    const href = (await invoke("get","attr",selector,"href")).trim();
+    if (href && href !== "null") return false;
+    const type = (await invoke("get","attr",selector,"type")).trim().toLowerCase();
+    if (type !== role && (!["","null","button"].includes(type) ||
+        (await invoke("get","attr",selector,"role")).trim() !== role ||
+        (await invoke("get","attr",selector,"aria-checked")).trim() !== "false")) return false;
+    const box = JSON.parse(await invoke("get","box",selector,"--json")).data;
+    const options = JSON.parse(await invoke("eval",filterMetadata,"--json")).data?.result;
+    if (!Array.isArray(options) || options.length > 512) return false;
+    const matches = options.filter(option => ["x","y","width","height"].every(field =>
+      Number.isFinite(box[field]) && box[field] === option?.[field]));
+    return matches.length === 1 && matches[0].role === role;
+  } catch {
+    return false;
+  }
 }
 
 /** Approval binds the run's exact action to a fresh observation of the same session. */
@@ -286,6 +323,9 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
     if (!target) reject("Use a reference from the latest snapshot.");
     const name = clean(target.name || headings[id] || "");
     if (!name || name.length > 200 || sensitive.test(name)) reject("Ask for handoff to use this control.");
+    if (/\b(?:(?:re|h)?captcha|verify (?:that )?you(?: are|'re)? (?:a )?human|i(?: am|'m) not a robot|press (?:&|and) hold (?:to )?verify)\b/i.test(name)) {
+      reject("Human verification required. Stop and report the block. Do not interact with the challenge.");
+    }
     if (/(?:buy now|pay now|place order|confirm purchase|transfer funds|send money)/i.test(name)) {
       reject("Ask for handoff to complete the payment manually.");
     }
@@ -306,9 +346,7 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
     let destination = "";
     if (action === "click") {
       if (page.controls[id] && filters.has(id) && (target.role === "checkbox" || target.role === "radio")) {
-        const type = (await invoke("get", "attr", selector, "type")).trim().toLowerCase();
-        const href = (await invoke("get", "attr", selector, "href")).trim();
-        routine = type === target.role && (!href || href === "null");
+        routine = await routineFilter(invoke,selector,target.role);
       } else if (target.role === "link") {
         const href = (await invoke("get","attr",selector,"href")).trim();
         const link = URL.parse(href, url);

@@ -13,7 +13,7 @@ export function requestedTerm(prompt: string, term: string) {
   return new RegExp("(?<![\\p{L}\\p{N}@._-])" + term + "(?![\\p{L}\\p{N}@_-]|\\.\\w)", "iu").test(words);
 }
 
-/** This constant is the only program passed to the browser. Do not interpolate
+/** Read only public search metadata. Do not interpolate
  * user or site input. Never collect form values, hidden fields or cookies. */
 export const searchMetadata = String.raw`(() => {
   const routes = [];
@@ -46,6 +46,33 @@ export const searchMetadata = String.raw`(() => {
     } catch {}
   }
   return routes.slice(0,16);
+})()`;
+
+/** Match the live reference by its bounds without inserting a selector or any
+ * user text into the script. Return only geometry and roles, never field values. */
+export const filterMetadata = String.raw`(() => {
+  function safeRole(node) {
+    const native = node instanceof HTMLInputElement;
+    const role = native ? node.type : node.getAttribute('role');
+    if (native ? node.checked || node.indeterminate || (node.hasAttribute('role') && node.role !== role)
+               : !node.matches('div,span,li,button[type=button]') || node.getAttribute('aria-checked') !== 'false') return null;
+    const label = node.closest('label');
+    if (label && label.control !== node) return null;
+    if (!['checkbox','radio'].includes(role) || node.form || node.closest(
+      'a, [href], [form], [formaction], form, [role=form], dialog, [role=dialog], [role=alertdialog], [role=link], [inert], :disabled, [disabled], [aria-disabled=true], [aria-hidden=true]'
+    ) || node.parentElement?.closest('button, [role=button]') ||
+        node.querySelector('a,button,input,select,textarea,[role=link],[role=button],[contenteditable]')) return null;
+    return role;
+  }
+  const options = [];
+  for (const node of document.querySelectorAll('input[type=checkbox],input[type=radio],[role=checkbox],[role=radio]')) {
+    const {x,y,width,height} = node.getBoundingClientRect();
+    if (width <= 0 || height <= 0) continue;
+    const hit = document.elementFromPoint(x + width/2, y + height/2);
+    options.push({role:hit && !node.contains(hit) ? null : safeRole(node),x,y,width,height});
+    if (options.length > 512) return [];
+  }
+  return options;
 })()`;
 
 /** Use one unambiguous search endpoint. Rebuild the GET with just the query. */
