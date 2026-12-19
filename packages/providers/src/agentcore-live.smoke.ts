@@ -1,15 +1,12 @@
 /** Explicit smoke against a recording-enabled AWS AgentCore Browser using synthetic session state. */
+import { cleanupBrowserSmoke } from "./browser-smoke-cleanup.js";
+import { withAgentBrowser } from "./automation.js";
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-import { BedrockAgentCoreClient, StopBrowserSessionCommand } from "@aws-sdk/client-bedrock-agentcore";
-import { BedrockAgentCoreControlClient, DeleteBrowserProfileCommand } from "@aws-sdk/client-bedrock-agentcore-control";
 import { Browser } from "bedrock-agentcore/browser";
 import { chromium } from "playwright";
 import { visualRecordingEvents } from "./agentcore-recording.js";
@@ -24,17 +21,13 @@ if (process.env.BINDU_AGENTCORE_SMOKE !== "1" || !region || !identifier) {
 const directory = await mkdtemp(join(tmpdir(), "bindu-"));
 const store = new FixtureStore(directory);
 const service = createAgentCoreBrowser(store);
-const data = new BedrockAgentCoreClient({ region });
-const control = new BedrockAgentCoreControlClient({ region });
 const owner = `agentcore-smoke-${randomUUID()}`;
 const homepage = "https://bots.mittalparth.dev/";
-const sessionIds = new Set<string>();
 
 async function open(run: string) {
   const session = await service.start(owner, run);
   const record = await store.read<{ awsId: string }>("agentcore-sessions", session.id);
   assert.ok(record);
-  sessionIds.add(record.awsId);
   return { ...session, awsId: record.awsId };
 }
 
@@ -54,39 +47,13 @@ async function withBrowser(sessionId: string, use: (browser: Awaited<ReturnType<
   finally { await browser.close().catch(() => {}); }
 }
 
-/** Attach only to the session Bindu started. Keep AWS credentials and CLI diagnostics out of logs. */
-async function withAgentBrowser(sessionId: string, test: (invoke: (...args: string[]) => Promise<string>) => Promise<void>) {
-  const { url, headers } = await signedConnection(sessionId);
-  const run = promisify(execFile);
-  const cli = fileURLToPath(new URL("../node_modules/.bin/agent-browser", import.meta.url));
-  // Keep the Unix socket below macOS's 103-byte path limit.
-  const env = {
-    PATH: process.env.PATH,
-    HOME: directory,
-    AGENT_BROWSER_SOCKET_DIR: directory,
-    AGENT_BROWSER_SESSION: randomUUID().slice(0, 8),
-    AGENT_BROWSER_CDP: url,
-    AGENT_BROWSER_CDP_HEADERS: JSON.stringify(headers),
-    AGENT_BROWSER_IDLE_TIMEOUT_MS: "30000",
-  };
-  async function invoke(...args: string[]) {
-    const result = await run(cli, args, { cwd: directory, env, timeout: 20000 })
-      .catch((error: NodeJS.ErrnoException) => {
-        throw new Error(`agent-browser failed during ${args[0]} (code ${error.code})`);
-      });
-    return result.stdout;
-  }
-  try { await test(invoke); }
-  finally { await invoke("close").catch(() => console.error("CLI cleanup deferred to idle timeout")); }
-}
-
 try {
   console.log("Starting isolated AgentCore session.");
   const first = await open("first-run");
   assert.equal((await service.start(owner, "first-run")).id, first.id);
   await assert.rejects(service.start(owner, "second-run"), { status: 409 });
   await assert.rejects(service.get("another-owner", first.id), { status: 404 });
-  await withAgentBrowser(first.awsId, async invoke => {
+  await withAgentBrowser(await signedConnection(first.awsId), async invoke => {
     await invoke("open", homepage);
     assert.ok(/Bindu/i.test(await invoke("snapshot")), "Expected Bindu on the public homepage");
   });
@@ -101,7 +68,7 @@ try {
       <button onclick="this.textContent=document.querySelector('input').value">Preview</button>`);
     await context.addCookies([{ url: homepage, name: "bindu_smoke", value: "synthetic" }]);
   });
-  await withAgentBrowser(first.awsId, async invoke => {
+  await withAgentBrowser(await signedConnection(first.awsId), async invoke => {
     const tree = await invoke("snapshot", "-i");
     const city = /textbox "City".*?ref=(e\d+)/.exec(tree)?.[1];
     const preview = /button "Preview".*?ref=(e\d+)/.exec(tree)?.[1];
@@ -117,7 +84,7 @@ try {
   assert.equal(new URL(url).searchParams.get("X-Amz-Expires"), "60");
   await assert.rejects(service.screenshot(owner, first.id), { status: 409 });
   assert.equal((await service.handBack(owner, first.id)).status, "automating");
-  await withAgentBrowser(first.awsId, async invoke => {
+  await withAgentBrowser(await signedConnection(first.awsId), async invoke => {
     assert.ok((await invoke("snapshot")).includes('button "Mumbai"'), "Form state lost during hand-back");
   });
   console.log("agent-browser reattached to the same page after hand-back.");
@@ -126,7 +93,6 @@ try {
   const content = await service.readArtifact(owner, image.id);
   assert.deepEqual([...content.bytes.subarray(0, 4)], [137, 80, 78, 71]);
   const { replay } = await service.close(owner, first.id);
-  sessionIds.delete(first.awsId);
   console.log("AgentCore session, owner checks, signed Live View grant, takeover, hand-back and private screenshot passed.");
 
   const second = await open("second-run");
@@ -134,7 +100,6 @@ try {
     assert.equal((await browser.contexts()[0].cookies(homepage)).find(cookie => cookie.name === "bindu_smoke")?.value, "synthetic");
   });
   await service.close(owner, second.id);
-  sessionIds.delete(second.awsId);
   console.log("The second session restored the synthetic cookie from the saved profile.");
 
   await assert.rejects(service.readArtifact("another-owner", replay.id), { status: 404 });
@@ -154,17 +119,7 @@ try {
   assert.ok(visualRecordingEvents(batch.bytes).some(event => event.type === 2), "Native batch did not contain a browser snapshot");
   console.log("Native recording batches contain replayable visual events and are readable by the owner in private S3.");
 } finally {
-  for (const sessionId of sessionIds) {
-    await data.send(new StopBrowserSessionCommand({ browserIdentifier: identifier, sessionId }))
-      .catch((error: Error) => { if (error.name !== "ResourceNotFoundException") console.error("Smoke session cleanup failed:", error.name); });
-  }
-  const state = await store.read<{ profile?: { id: string } }>("agentcore-owners", owner);
-  if (state?.profile) {
-    await control.send(new DeleteBrowserProfileCommand({ profileId: state.profile.id }))
-      .catch((error: Error) => { if (error.name !== "ResourceNotFoundException") console.error("Smoke profile cleanup failed:", error.name); });
-  }
   await service.shutdown();
-  data.destroy();
-  control.destroy();
+  await cleanupBrowserSmoke(store, owner);
   await rm(directory, { recursive: true, force: true });
 }

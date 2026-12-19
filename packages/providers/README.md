@@ -69,7 +69,7 @@ recording and screenshot as test evidence.
 BINDU_AGENTCORE_SMOKE=1 pnpm --filter @bindu/providers exec tsx src/agentcore-live.smoke.ts
 ```
 
-The smoke uses the pinned `agent-browser` development dependency to attach
+The smoke uses the pinned `agent-browser` CLI to attach
 to Bindu's existing session over signed CDP. It reads the public Bindu
 homepage, fills and clicks a synthetic form by accessibility reference, then
 checks that a fresh connection sees the same page after takeover and hand-back.
@@ -78,6 +78,54 @@ restore without a model call or interactive sign-in.
 
 Verify interactive DCV input and owner playback through the deployed app as
 part of live acceptance.
+
+### Browser tasks from chat
+
+With the Sarvam and AgentCore providers enabled, Pi can open a site, read its
+accessibility tree, scroll down, request a click, fill or Enter, save a screenshot,
+or hand the browser to the owner. Use a complete HTTPS URL in the request.
+The model chooses the tool. It should prefer connected apps for supported
+operations and Tavily for general research. Bindu blocks search, schedule and
+Gmail calls after browser work starts in the same run.
+
+The provider uses an isolated CLI session with a signed CDP connection for each
+step. It accepts only the actions in [automation.ts](src/automation.ts).
+The model has no shell, script execution, cookie or file commands. Page text
+is untrusted and capped at 12,000 characters per observation. Editable field
+values are filtered. Visible site content can still reach the model and remain
+in the private conversation history. AWS records browser activity, including
+manual control. Avoid entering sensitive data in recorded sessions.
+
+The server asks before navigating to URLs absent from the prompt, URLs with
+queries or potentially sensitive paths, and before each click, fill or Enter.
+Review the origin, control, text or link destination and inspect the page before
+approving. Decisions expire in five minutes. A changed page or target invalidates
+the action. Denial stops browser work on that run. Use handoff for login or
+payment. Hand back resumes with a fresh snapshot. A lost response to an approved
+action interrupts the run. Check the site before retrying.
+
+Use a PUBLIC AgentCore browser with no access to private infrastructure.
+The broker checks HTTPS destinations and DNS answers for explicit opens and
+link targets. These checks cannot constrain every redirect, subresource or
+site script. The accessibility tree cannot establish the intent of page
+JavaScript. Keep the user in control on untrusted sites. Sessions are scoped
+to a run and auto-close on completion unless the user has control.
+
+### Paid end-to-end evaluation
+
+Use the same recording-enabled staging environment as the native smoke, plus
+`SARVAM_API_KEY`. Start with a free local Rivet port 16449.
+
+```sh
+BINDU_BROWSER_EVAL=1 pnpm --filter @bindu/api exec tsx scripts/browser-gate.ts
+```
+
+Append `read`, `click`, `fill`, `deny` or `handoff` for a single case.
+The script uses ephemeral actors, synthetic identities and live services.
+It checks a product lookup and screenshot, pagination, a verified field fill,
+denial and a simulated takeover/return. Only the named demo controls can be
+approved. It never submits the form. Cleanup removes the synthetic profile and
+local store. Private screenshots and recordings follow bucket retention.
 
 ## Gmail via Composio
 

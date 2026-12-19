@@ -1,0 +1,77 @@
+import { expect, test, vi } from "vitest";
+import type { AgentCoreBrowserService } from "@bindu/providers";
+import { browserChanged, browserHooks, decideBrowser, finishBrowser, parkBrowser } from "./browser.js";
+import { enqueue, newOwnerState, setStatus } from "./state.js";
+
+function pending() {
+  const state = newOwnerState();
+  state.bots.push({id:"a", name:"A", createdAt:"", instructions:""});
+  const run = enqueue(state,"a","Open site");
+  const session = {id:"session",runId:run.id,status:"automating"} as const;
+  state.browsing = {[run.id]:{session,page:"prior",signals:{}}};
+  parkBrowser(state,run,{task:"t",review:{stamp:"exact",preview:"site",summary:"Click?"}});
+  return {state,run,session,id:state.approvals[0].id};
+}
+
+test("denial survives restart, blocks execution and cannot be replayed as approval",async () => {
+  const {state,run,id} = pending();
+  expect(decideBrowser(state,run,"another",true)).toBeNull();
+  expect(decideBrowser(state,run,id,false)?.status).toBe("denied");
+  const copy = structuredClone(state);
+  const resumed = copy.runs[0];
+  expect(decideBrowser(copy,resumed,id,true)).toBeNull();
+  setStatus(copy,resumed,"running");
+  const automate = vi.fn();
+  const hooks = browserHooks({automate} as unknown as AgentCoreBrowserService,"owner",copy,resumed,async()=>{});
+  expect(await hooks.step({action:"click",ref:"e1"},hooks.signal("t"))).toMatch(/declined/);
+  await hooks.step({action:"open",url:"https://example.org"});
+  expect(automate).not.toHaveBeenCalled();
+});
+
+test("manual control invalidates the card and resumes only with a fresh snapshot",async()=>{
+  const {state,run,id,session} = pending();
+  expect(browserChanged(state,run,{...session,id:"other",status:"taken-over"})).toBe(false);
+  expect(state.approvals[0].status).toBe("pending");
+  expect(browserChanged(state,run,{...session,status:"taken-over"})).toBe(false);
+  expect(state.approvals[0].status).toBe("stale");
+  expect(decideBrowser(state,run,id,true)).toBeNull();
+  const automate = vi.fn().mockResolvedValue({page:"fresh",text:"fresh"});
+  const hooks = browserHooks({automate} as unknown as AgentCoreBrowserService,"owner",state,run,async()=>{});
+  expect(browserChanged(state,run,session)).toBe(true);
+  expect(browserChanged(state,run,session)).toBe(false);
+  expect(run.status).toBe("queued");
+  setStatus(state,run,"running");
+  await hooks.step({action:"click",ref:"e1"},hooks.signal("t"));
+  expect(automate).toHaveBeenCalledWith("owner",run.id,session.id,expect.objectContaining({command:{action:"snapshot"},permit:undefined}));
+});
+
+test("writes save the interruption marker before dispatch and never retry a lost response",async()=>{
+  const {state,run,id} = pending();
+  expect(decideBrowser(state,run,id,true)?.status).toBe("approved");
+  setStatus(state,run,"running");
+  const saved: boolean[] = [];
+  const automate = vi.fn().mockRejectedValue(new Error("transport lost"));
+  const hooks = browserHooks({automate} as unknown as AgentCoreBrowserService,"owner",state,run,async()=>{
+    saved.push(!!state.browsing?.[run.id]?.executing);
+    expect(automate).not.toHaveBeenCalled();
+  });
+  for(let i=0;i<2;i++) expect(await hooks.step({action:"click",ref:"e1"},hooks.signal("t"))).toMatch(/uncertain/);
+  expect(saved).toEqual([true]);
+  expect(automate).toHaveBeenCalledTimes(1);
+});
+
+test("cancellation retires the approval and ignores a late decision",async()=>{
+  const {state,run,id} = pending();
+  setStatus(state,run,"cancelled");
+  await finishBrowser(state,run,"owner");
+  expect(state.approvals[0].status).toBe("stale");
+  expect(decideBrowser(state,run,id,true)).toBeNull();
+  expect(state.browsing?.[run.id]).toBeUndefined();
+});
+
+test("an expired decision cannot approve a pending click",()=>{
+  const {state,run,id} = pending();
+  state.browsing![run.id].waiting!.expires = Date.now()-1;
+  expect(decideBrowser(state,run,id,true)).toBeNull();
+  expect(state.browsing![run.id].signals).toEqual({});
+});

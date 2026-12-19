@@ -1,3 +1,4 @@
+import { operate, withAgentBrowser, type BrowserRequest } from "./automation.js";
 import { randomUUID } from "node:crypto";
 import {
   BedrockAgentCoreClient, GetBrowserSessionCommand, SaveBrowserSessionProfileCommand,
@@ -14,7 +15,7 @@ import { FixtureStore, key, ProviderError } from "./store.js";
 
 type Lease = { id: string; runId: string; until: number; awsId?: string };
 type Profile = { id: string; saved: boolean };
-type OwnerState = { lease?: Lease; profile?: Profile };
+type OwnerState = { lease?: Lease; profile?: Profile; profileToken?: string };
 type StoredSession = { ownerId: string; awsId: string; session: BrowserSession; replay?: Artifact };
 type StoredArtifact = { ownerId: string; artifact: Artifact } & ({ key: string } | { awsId: string });
 
@@ -173,10 +174,16 @@ export class AgentCoreBrowserService {
     const state = await this.readOwner(record.ownerId);
     let profile = state.profile;
     if (!profile) {
-      const ownerHash = key(record.ownerId);
+      // A fresh store must not replay a create token for a previously deleted profile.
+      // Persist before calling AWS so an interrupted creation still resolves to the same profile.
+      if (!state.profileToken) {
+        state.profileToken = randomUUID();
+        await this.writeOwner(record.ownerId, state);
+      }
+      const ownerHash = key(record.ownerId + "/" + state.profileToken);
       const { profileId } = await this.control.send(new CreateBrowserProfileCommand({
         name: `bindu_${ownerHash.slice(0, 32)}`,
-        clientToken: ownerHash,
+        clientToken: state.profileToken,
       }));
       if (!profileId) throw new ProviderError(503, "Browser profile could not be created");
       profile = { id: profileId, saved: false };
@@ -208,6 +215,16 @@ export class AgentCoreBrowserService {
     return this.withActive(ownerId, id, async record => {
       if (record.session.status !== "taken-over") throw new ProviderError(409, "Take over the browser first");
       return { url: await this.signer(record.awsId).generateLiveViewUrl(60), ...viewport };
+    });
+  }
+
+  /** Share the same owner queue as takeover, screenshots and profile saves. */
+  automate(ownerId: string, runId: string, id: string, request: BrowserRequest) {
+    return this.withActive(ownerId, id, async record => {
+      if (record.session.runId !== runId) throw new ProviderError(404, "Browser run not found");
+      if (record.session.status === "taken-over") return { handoff: true } as const;
+      const connection = await this.signer(record.awsId).generateWebSocketUrl();
+      return withAgentBrowser(connection, invoke => operate(invoke, id, request));
     });
   }
 

@@ -27,12 +27,25 @@ async function body(req: Request): Promise<Record<string, unknown>> {
   }
 }
 
+export { browserActions, type BrowserAction, type BrowserReview } from "./automation.js";
+export type { AgentCoreBrowserService } from "./agentcore-browser.js";
+
+// HTTP takeover and Pi tools must use one queue on the single-host runner.
+let automation: ReturnType<typeof createAgentCoreBrowser> | undefined;
+export function configuredBrowser() {
+  if (process.env.BINDU_BROWSER_PROVIDER !== "agentcore") return undefined;
+  const directory = process.env.BINDU_PROVIDER_DATA_DIR ?? join(process.cwd(), ".rivet", "provider-data");
+  return automation ??= createAgentCoreBrowser(new FixtureStore(directory));
+}
+
 /** The API must verify the owner and resolve/authorize the run before routing a start. */
 export function createProviderRouter(options: {dataDir?: string; browserProvider?: string; toolProvider?: string} = {}) {
   const store = new FixtureStore(options.dataDir ?? process.env.BINDU_PROVIDER_DATA_DIR ?? join(process.cwd(), ".rivet", "provider-data"));
   const browserProvider = options.browserProvider ?? process.env.BINDU_BROWSER_PROVIDER ?? "local";
   const toolProvider = options.toolProvider ?? process.env.BINDU_TOOL_PROVIDER ?? "fixture";
-  const browser = browserProvider === "agentcore" ? createAgentCoreBrowser(store) : new BrowserService(store);
+  const browser = browserProvider === "agentcore"
+    ? (options.dataDir ? undefined : configuredBrowser()) ?? createAgentCoreBrowser(store)
+    : new BrowserService(store);
   const connections = toolProvider === "fixture" ? new ConnectionService(store) :
     toolProvider === "composio" ? configuredGmailConnections() : undefined;
 
@@ -107,6 +120,9 @@ export function createProviderRouter(options: {dataDir?: string; browserProvider
       return json({ error: "Provider unavailable" }, 503);
     }
   }
-  return { handle, browser, connections, close: () => browser.shutdown() };
+  return { handle, browser, connections, close: () => {
+    if (automation === browser) automation = undefined;
+    return browser.shutdown();
+  } };
 }
 export { chatImages } from "./store.js";

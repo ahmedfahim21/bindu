@@ -8,13 +8,40 @@ live-provider and public-deployment work in [PLAN.md](../PLAN.md).
 | 1.1 Shared contracts and local web build | Pinned Node/pnpm workspace, typed contracts, credential-free Next production build, native API and CI workflow. |
 | 1.2 Harness and scheduler | Pi Durable 1.7.0 and RivetKit 3.1.1 selected; live Sarvam tool turn, Actor-backed recovery after SIGKILL, per-bot conversational context and native unattended recurrence verified. See [runtime evidence](runtime-gate.md). |
 | 1.3 Local Chromium | Actual fixture-site sign-in, exclusive profile access, takeover/hand-back, saved profile, screenshot and replay verified. |
-| 1.4 AgentCore gate | **Not run.** AWS staging role, private recording storage and a native adapter are required. |
+| 1.4 AgentCore gate | Staging verified with a synthetic profile, authenticated CDP, control transitions, private screenshots and S3 recording batches. Manual sign-in and interactive playback in the deployed app remain open. |
 | 2.1 Web and durable runs | Bot creation/settings with Companion’s animated avatar presets and persisted color/shape/material selection, persisted transcript, streamed events, reconnect, cancellation and ownership checks implemented. A 124-second fixture turn completed with no client or SSE subscriber after the initial acknowledgment, then replayed ordered events on reconnect. Terminal entry point retired after browser tests passed. |
 | 2.2 Scheduled runs | Native cron, timezone validation, natural-language schedule requests, friendly recurrence summaries and enable toggle implemented; unattended delivery and duplicate occurrence prevention verified. Actor cold-sleep latency has not been measured. |
 | 2.3 Connections and approvals | Private fixture account state and approval-gated, deduplicated draft operations tested; connected-account panel and approval UI tested. Native Composio account connection and bot tool integration remain open. |
-| 2.4 Browser product | Local browser controls, full-screen viewer launched below schedules, bottom takeover/hand-back controls, saved profile, owner-only artifacts and stale-session handling tested. Live AgentCore takeover and recording playback remain open. |
+| 2.4 Browser product | Local browser controls, full-screen viewer launched below schedules, bottom takeover/hand-back controls, saved profile, owner-only artifacts and stale-session handling tested. See the [browser evaluation](#browser-evaluation) for native provider coverage. |
 | 2.5 Deployable stack | Compose/Caddy, pinned images, environment validation, CI and private AWS CloudFormation templates prepared. Local stack checks and IaC lint are credential-free; production storage recovery is not verified. |
 | 3.1–3.3 Public release | **Not run.** No AWS resources, DNS changes or production OAuth configuration created. |
+
+## Browser evaluation
+
+On December 19, 2026, a local Rivet runner used Sarvam GLM 5.3 Flash and
+agent-browser 0.45.1 with staging AgentCore in ap-south-1. The final
+[opt-in evaluation](../packages/providers/README.md#paid-end-to-end-evaluation)
+passed five cases. Times include session creation, automatic decisions and
+profile save, with no human wait time.
+
+| Task | Observed result | Time |
+|---|---|---|
+| Read Books to Scrape | Correct first title and price, private screenshot | 15 s |
+| Navigate Quotes to Scrape | Approved Next link and correct first quote on page two | 21 s |
+| Fill Selenium demo | Approved text verified against the field, no submit | 17 s |
+| Deny the same fill | Denial recorded and acknowledged | 12 s |
+| Return control | Screenshot blocked during takeover, owner hand-back resumed the same run | 15 s |
+
+Earlier runs exposed late replay publication and stale AWS profile creation
+tokens after cleanup. The final runs included fixes for both. One earlier
+lookup took 91 seconds during a slow session start. These short tasks
+exercise explicit browser requests. They do not measure autonomous tool
+selection or reliability on arbitrary signed-in sites.
+
+The independent AgentCore smoke restored a synthetic cookie in a second
+session, checked ownership and verified native recording data. Local
+regression checks passed for types, lint, the production build, unit tests,
+nine default runtime integration cases and all 31 Playwright cases.
 
 ## Workspace checks
 
@@ -50,8 +77,7 @@ preserved the submission ID; details are in the runtime gate record.
 
 - A pre-created Supabase development test user, including the password for
   automated real sign-in, and a reachable Supabase endpoint.
-- An approved staging AWS role and network access to the necessary AWS APIs;
-  provision the browser and recording resources using the reviewed template.
+- For live acceptance, an interactive owner sign-in and replay check on the deployed browser.
 - A dedicated Composio connected-app test account.
 - After local and native gates pass, production OAuth settings, AWS storage
   restore acceptance, and DNS/TLS access for the public deployment.

@@ -31,7 +31,7 @@ export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, o
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const { trigger } = useWebHaptics();
-  const [screenOpen, setScreenOpen] = useState(false);
+  const [screenOpen, setScreenOpen] = useState<boolean | BotScreen>(false);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const [dictating, setDictating] = useState(false);
   const selection = useRef([0, 0]);
@@ -129,7 +129,7 @@ export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, o
         </div>
       </ConversationEmptyState> :
         <ConversationContent scrollClassName="overflow-auto scroll-pt-20 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" className="mx-auto w-full max-w-4xl gap-6 px-4 pt-20 pb-5" style={{ "--chat-avatar-color": (bot.avatar ?? defaultAvatar).color } as CSSProperties}>
-          {runs?.map((run) => <RunCard key={run.id} api={api} bot={bot} run={run} onImage={setPreview} />)}
+          {runs?.map((run) => <RunCard key={run.id} api={api} bot={bot} run={run} onImage={setPreview} onScreen={setScreenOpen} />)}
           {pending && <ThinkingIndicator bot={bot} state="thinking" label="Thinking…" />}
         </ConversationContent>}
       <ConversationScrollButton aria-label="Scroll to latest message" />
@@ -180,21 +180,22 @@ export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, o
       <Button className="w-full justify-start" variant="outline" onClick={() => setScreenOpen(true)}><Monitor /> See bot’s screen</Button>
     </div>
   </SchedulesPanel>}
-  {screenOpen && <ScreenDialog api={api} bot={bot} runs={runs ?? []} fixture={fixture} onClose={() => setScreenOpen(false)} />}
+  {screenOpen && <ScreenDialog initial={screenOpen === true ? undefined : screenOpen} api={api} bot={bot} runs={runs ?? []} fixture={fixture} onClose={() => setScreenOpen(false)} />}
   </>;
 }
 
-function ScreenDialog({ api, bot, runs, fixture, onClose }: { api: ApiClient; bot: Bot; runs: Run[]; fixture: boolean; onClose: () => void }) {
-  const run = runs.at(-1);
-  const [screen, setScreen] = useState<BotScreen>();
+function ScreenDialog({ initial, api, bot, runs, fixture, onClose }: { initial?: BotScreen; api: ApiClient; bot: Bot; runs: Run[]; fixture: boolean; onClose: () => void }) {
+  const run = initial?.session ? runs.find(item => item.id === initial.session?.runId) : runs.at(-1);
+  const [screen, setScreen] = useState<BotScreen | undefined>(initial);
   const [error, setError] = useState<string>();
   useEffect(() => {
     const controller = new AbortController();
+    if (initial) return;
     api.json<BotScreen>(`${botPath(bot.id)}/screen`, { signal: controller.signal })
       .then(setScreen)
       .catch(cause => { if (!controller.signal.aborted) setError(message(cause)); });
     return () => controller.abort();
-  }, [api, bot.id]);
+  }, [api, bot.id, initial]);
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent className="flex h-svh w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-w-none">
       <DialogHeader className="shrink-0 border-b px-5 py-3 pr-12">
@@ -224,7 +225,7 @@ function ThinkingIndicator({ bot, state, label, children }: { bot: Bot; state: "
   </div>;
 }
 
-function RunCard({ api, bot, run, onImage }: { api: ApiClient; bot: Bot; run: Run; onImage: (path: string) => void }) {
+function RunCard({ api, bot, run, onImage, onScreen }: { onScreen: (screen: BotScreen) => void; api: ApiClient; bot: Bot; run: Run; onImage: (path: string) => void }) {
   const { events, connection, failure } = useRunEvents(api, run);
   const [actionError, setActionError] = useState<string>();
   const [stopping, setStopping] = useState(false);
@@ -242,6 +243,8 @@ function RunCard({ api, bot, run, onImage }: { api: ApiClient; bot: Bot; run: Ru
   }
   const status = events.findLast((event) => event.type === "status");
   const currentStatus = status?.type === "status" ? status.status : run.status;
+  const browser = events.findLast(event => event.type === "browser");
+  const takeover = browser?.type === "browser" && browser.session.status === "taken-over";
   const approvals = new Map<string, Approval>();
   for (const event of events) if (event.type === "approval") approvals.set(event.approval.id, event.approval);
   for (const approval of Object.values(overrides ?? {})) if (approvals.get(approval.id)?.status === "pending") approvals.set(approval.id, approval);
@@ -279,6 +282,15 @@ function RunCard({ api, bot, run, onImage }: { api: ApiClient; bot: Bot; run: Ru
     </Message> : <QuestionCard key={`question-${part.id}`} item={part} answer={answers.get(part.id)}
       active={currentStatus === "waiting" && !stopping}
       submit={answer => api.json(`${runPath(bot.id, run.id)}/questions/${encodeURIComponent(part.id)}`, post(answer))} />)}
+    {browser?.type === "browser" && <div className="flex flex-wrap items-center gap-2 text-sm">
+      <Button variant="outline" size="sm" onClick={() => onScreen({
+        session: browser.session,
+        artifacts: events.flatMap(event => event.type === "artifact" ? [event.artifact] : []),
+      })}>
+        <Monitor />{takeover ? "Continue in browser" : terminal ? "View browser activity" : "Watch browser"}
+      </Button>
+      {takeover && !terminal && <span>Complete the step there, then select Hand back within five minutes. Never send passwords in chat.</span>}
+    </div>}
     {Array.from(approvals.values()).map((approval) => <ApprovalCard key={approval.id} approval={approval} decide={(approved) => decide(approval, approved)} />)}
     {terminal && currentStatus !== "completed" && <p className="text-xs capitalize text-muted-foreground">{currentStatus}</p>}
     {connection === "reconnecting" && <p className="text-xs text-muted-foreground">Reconnecting…</p>}
@@ -286,7 +298,7 @@ function RunCard({ api, bot, run, onImage }: { api: ApiClient; bot: Bot; run: Ru
     {(errors.length > 0 || failure || actionError) && <div role="alert" className="text-sm text-destructive">{[...errors, failure, actionError].filter(Boolean).join(" ")}</div>}
     {!terminal && <ThinkingIndicator bot={bot}
       state={currentStatus === "waiting" ? "waiting" : parts.length ? "working" : "thinking"}
-      label={currentStatus === "waiting" ? "Waiting for your response" : currentStatus === "queued" ? "Getting ready…" : parts.length ? "Working…" : "Thinking…"}>
+      label={takeover ? "Waiting for you to hand back the browser" : currentStatus === "waiting" ? "Waiting for your response" : currentStatus === "queued" ? "Getting ready…" : parts.length ? "Working…" : "Thinking…"}>
       <Button variant="ghost" size="xs" onClick={() => void stop()} disabled={stopping} aria-label="Cancel run"><Square /> Stop</Button>
     </ThinkingIndicator>}
   </article>;

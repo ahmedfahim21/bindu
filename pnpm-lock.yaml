@@ -199,9 +199,15 @@ importers:
       '@bindu/contracts':
         specifier: workspace:*
         version: link:../contracts
+      agent-browser:
+        specifier: 0.45.1
+        version: 0.45.1
       bedrock-agentcore:
         specifier: 0.6.0
         version: 0.6.0(bufferutil@4.2.0)(playwright@1.65.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      ipaddr.js:
+        specifier: 2.5.0
+        version: 2.5.0
       playwright:
         specifier: 1.65.2
         version: 1.65.2
@@ -209,9 +215,6 @@ importers:
       '@types/node':
         specifier: 24.10.1
         version: 24.10.1
-      agent-browser:
-        specifier: 0.45.1
-        version: 0.45.1
       tsx:
         specifier: 4.20.6
         version: 4.20.6

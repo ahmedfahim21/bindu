@@ -209,8 +209,7 @@ test("schedule panel, approvals and browser artifacts", async ({ page, request }
   const denied = await request.get(`http://127.0.0.1:3001/api/bindu/artifacts/${artifact.id}`, { headers: { Authorization: "Bearer fixture-bob" } });
   expect(denied.status()).toBe(404);
   await page.reload();
-  await page.getByRole("button",{name:`Schedules for ${name}`}).click();
-  await page.getByRole("button",{name:"See bot’s screen"}).click();
+  await page.getByRole("button",{name:"View browser activity"}).click();
   await expect(page.getByRole("dialog").getByRole("img", { name: "Browser screenshot" })).toBeVisible();
 });
 
