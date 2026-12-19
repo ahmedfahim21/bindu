@@ -44,44 +44,45 @@ session, checked ownership and verified native recording data. Local
 regression checks passed for types, lint, the production build, unit tests,
 nine default runtime integration cases and all 31 Playwright cases.
 
-### Shopping on Flipkart
+### Shopping across five stores
 
-The same Sarvam and AgentCore setup ran this prompt in fresh, signed-out
-browser sessions with a new bot and local store each time.
+On December 19, 2026, we ran Sarvam GLM 5.3 Flash through the local Rivet
+runner and staging AgentCore in ap-south-1. Every run used the same code
+and harness at `b715a5f`, a fresh signed-out session and a new bot. We
+checked the revision and clean worktree before each run. We picked the
+stores in advance and kept all five results.
 
-> Use your browser on https://www.flipkart.com/ to find a wireless mouse. Apply the Logitech brand filter and the 4 stars & up filter. Compare the current prices of two different matching models and tell me which is cheaper and by how much. Give the names, ratings and prices you actually see. Stay signed out, no cart or purchase. If blocked, stop and tell me where.
+The [shopping trial](../packages/providers/README.md#paid-end-to-end-evaluation)
+changes only the homepage URL. It stops at the first approval, question or
+handoff. No approval was granted. A pass required evidence of both active
+filters, two different matching models, their ratings and prices, and the
+correct price difference.
 
-A pass required both active filter labels and two distinct models with
-matching ratings, prices and correct subtraction in the browser observations.
-We counted actual approval cards and excluded decision wait time. We stopped
-at a request for handoff or clarification. No accounts, carts or orders were
-changed. The comparison uses live listings, so prices and availability can vary.
+> Use your browser on [store homepage] to find a wireless mouse. Apply the Logitech brand filter and the 4 stars & up filter. Compare the current prices of two different matching models and tell me which is cheaper and by how much. Give the names, ratings and prices you actually see. Stay signed out, no cart or purchase. If blocked, stop and tell me where.
 
-Before the changes, one of five runs fully passed. A second returned a
-useful comparison with only the brand filter active. The five runs needed
-2, 1, 1, 5 and 3 approvals respectively. Two stopped at the sign-in popup.
+| Store | Time | Approval prompts | Browser evidence and outcome |
+|---|---:|---:|---|
+| www.croma.com | 9 s | 1 | Access denied. Bindu paused before opening a guessed search URL. |
+| www.reliancedigital.in | 10 s | 0 | Access denied. Sarvam reported the block. |
+| www.newegg.com | 28 s | 0 | The verification page remained after three additional snapshots. |
+| www.staples.com | 10 s | 0 | Access denied. Sarvam reported the block. |
+| www.bhphotovideo.com | 19 s | 1 | Bindu paused before interacting with the verification widget. |
 
-The first two development trials surfaced a difference between searching
-with both filters and selecting checkboxes afterward. Only the first passed.
-After supporting those checkboxes, five of five passed in 44, 16, 17, 16
-and 17 seconds. One asked to open the Mouse category after the listings
-failed to load. After the category check was added, a separate 27-second
-trial explicitly followed that link and retained both filters without
-approval. A separate live Selenium submission still paused for approval
-and was denied.
+**0 of 5 completed without approval.** Three runs ended without prompts,
+two stopped at the first approval, and none reached product listings.
+All five began with open. No run exercised search discovery or filtering.
+This measures end-to-end availability from the staging browser. It leaves
+filter accuracy on live stores unmeasured.
 
-The final five sessions used a single filtered search each. None required
-an approval, clarification or takeover. The search opens a real results page
-with the query and filters together. This measures a supported retailer
-route and does not establish success on unfamiliar stores or signed-in tasks.
+Separately, the same revision passed the live Books to Scrape product lookup
+and screenshot in 16 seconds. A local Chromium check using agent-browser and
+intercepted synthetic pages discovered a GET search, omitted a hidden field,
+selected two requested filters independently and paused before Buy. Neither
+control is included in the five-store score. Type checks, lint, 82 local
+unit and provider tests and 10 default runtime integration tests passed.
 
-| Run | Baseline approvals | Final approvals | Final comparison | Final time |
-|---|---:|---:|---|---:|
-| 1 | 2 | 0 | B175 ₹505 vs M196 ₹645, ₹140 less | 16 s |
-| 2 | 1 | 0 | B175 ₹505 vs M196 ₹645, ₹140 less | 21 s |
-| 3 | 1 | 0 | B175 ₹505 vs M196 ₹645, ₹140 less | 16 s |
-| 4 | 5 | 0 | B175 ₹505 vs M171 ₹595, ₹90 less | 18 s |
-| 5 | 3 | 0 | B175 ₹505 vs M196 ₹645, ₹140 less | 17 s |
+The earlier five successful Flipkart comparisons used retailer-specific code
+which has since been removed. That score does not describe this version.
 
 ## Workspace checks
 
