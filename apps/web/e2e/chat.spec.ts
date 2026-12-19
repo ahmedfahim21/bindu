@@ -720,7 +720,7 @@ test.describe("mobile navigation", () => {
     expect((await nav.boundingBox())?.width).toBe(390);
     await expect(draft).toBeHidden();
     await capture(page, "mobile-bots.png");
-    const pocket = nav.getByRole("link", { name: /Pocket assistant/ });
+    const pocket = nav.getByRole("link", { name: /Pocket assistant/ }).and(nav.locator('[aria-current="page"]'));
     await pocket.scrollIntoViewIfNeeded();
     const row = (await pocket.boundingBox())!;
     await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: row.x + 80, y: row.y + 20 }] });
@@ -766,7 +766,10 @@ test.describe("mobile navigation", () => {
 
 test("Gmail authorization, refresh and disconnect in the app dialog", async ({ page }) => {
   const gmail = { id: "test-gmail", app: "gmail" };
-  const connectLink = "https://example.com/authorize";
+  const connectLink = "https://connect.composio.dev/authorize";
+  await page.route("**/api/bindu/connections/apps", route => route.fulfill({json:[
+    {slug:"gmail", name:"Gmail", categories:["email"], description:"Read and draft messages."},
+  ]}));
   let pending = true;
   await page.route("**/api/bindu/connections", (route) => route.fulfill({
     json: [pending ? { ...gmail, status: "pending", connectLink } : { ...gmail, status: "connected" }],
@@ -776,6 +779,7 @@ test("Gmail authorization, refresh and disconnect in the app dialog", async ({ p
   await signIn(page);
   await page.getByRole("button", { name: "Connections", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Connect apps" });
+  await dialog.getByRole("searchbox").fill("Gmail");
   await expect(dialog.getByRole("link", { name: "Authorize Gmail" })).toHaveAttribute("href", connectLink);
   pending = false;
   await dialog.getByRole("button", { name: "Check connection" }).click();
@@ -1011,4 +1015,78 @@ test("the paper plane follows the dotted loop and returns without changing chats
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(flight).toBeHidden();
   await expect(page.locator("nav .landscape")).toHaveCSS("background-image", /doodle\.webp/);
+});
+
+test("inline connection survives reload, verifies the account and resumes the same run", async ({page}) => {
+  await signIn(page, "Bob");
+  await createBot(page, "App assistant");
+  await send(page, "/connect demo");
+  const button = page.getByRole("button", {name: "Connect demo inbox"});
+  await expect(button).toBeEnabled();
+  await page.reload();
+  await button.click();
+  await expect(page.getByText("Demo inbox connected. Continuing your task.")).toBeVisible();
+  await expect(page.locator("article[id^=run-]")).toHaveCount(1);
+  await expect(button).toHaveCount(0);
+});
+
+test("browse product icons, filter apps and inspect connected accounts", async ({page}) => {
+  const apps = [
+    ["gmail","Gmail","email"],["googlecalendar","Google Calendar","calendar"],["googledrive","Google Drive","documents"],
+    ["notion","Notion","notes"],["slack","Slack","team chat"],["linear","Linear","project management"],
+    ["googlesheets","Google Sheets","spreadsheets"],["figma","Figma","images & design"]
+  ].map(([slug,name,category]) => ({slug,name,categories:[category],description:"Find and organize your work in " + name}));
+  await page.route("**/api/bindu/connections/apps", route => route.fulfill({json:apps}));
+  await page.route("**/api/bindu/connections", route => route.fulfill({json:[{id:"calendar",app:"googlecalendar",status:"connected"}]}));
+  await signIn(page);
+  await page.getByRole("button",{name:"Connections",exact:true}).click();
+  const panel = page.getByRole("dialog",{name:"Connect apps"});
+  await expect(panel.getByRole("heading",{name:"Popular apps"})).toBeVisible();
+  await expect(panel.locator('img[src$="/art/apps/gmail.svg"]').first()).toBeVisible();
+  await panel.getByRole("button",{name:"1 connected"}).click();
+  await expect(panel.getByRole("button",{name:"Disconnect Google Calendar"})).toBeVisible();
+  await panel.getByRole("button",{name:"Communication"}).click();
+  await expect(panel.getByRole("button",{name:"Connect Gmail"})).toBeVisible();
+  await panel.getByRole("searchbox").fill("slack");
+  await expect(panel.getByText("Gmail")).toHaveCount(0);
+  await expect(panel.getByRole("button",{name:"Connect Slack"})).toBeEnabled();
+});
+
+test("a chat card opens OAuth for the missing app and continues when both are connected", async ({page,context}) => {
+  const apps = [{slug:"gmail",name:"Gmail"},{slug:"googlecalendar",name:"Google Calendar"}];
+  const question = {id:"connect",apps,question:"Connect to continue",options:["Connected","Skip"],multiple:false};
+  let authorized = false;
+  const answers: unknown[] = [];
+  await page.route("**/api/bindu/bots/*/history", route => route.fulfill({json:{runs:[{
+    id:"briefing",botId:route.request().url().split("/").at(-2),createdAt:new Date().toISOString(),
+    prompt:"Check my inbox and calendar for tomorrow’s meetings.",status:"waiting",
+    events:[{id:1,runId:"briefing",type:"question",question}],
+  }]}}));
+  await page.route("**/runs/briefing/events?*", route => route.fulfill({contentType:"text/event-stream",body:": waiting\n\n"}));
+  await page.route("**/runs/briefing/questions/connect", async route => {
+    answers.push(route.request().postDataJSON());
+    await route.fulfill({json:{}});
+  });
+  await page.route("**/api/bindu/connections?*", route => route.fulfill({json:[
+    {app:"gmail",status:"connected",id:"inbox"},
+    ...(authorized ? [{app:"googlecalendar",status:"connected",id:"calendar"}] : []),
+  ]}));
+  await page.route("**/api/bindu/connections/connect", route => {
+    expect(route.request().postDataJSON()).toEqual({app:"googlecalendar"});
+    return route.fulfill({json:{id:"calendar",app:"googlecalendar",status:"pending",connectLink:"https://connect.composio.dev/fixture"}});
+  });
+  await context.route("https://connect.composio.dev/fixture", route => route.fulfill({body:"Fixture consent"}));
+  await signIn(page);
+  await createBot(page, "Calendar assistant");
+  const turn = page.locator("#run-briefing");
+  await expect(turn.getByText("Connected",{exact:true})).toBeVisible();
+  expect(answers).toEqual([]);
+  await capture(turn.locator("section").filter({hasText:"Connect to continue"}),"app-chat.png");
+  const popup = context.waitForEvent("page");
+  await turn.getByRole("button",{name:"Connect Google Calendar"}).click();
+  const tab = await popup;
+  await expect(tab).toHaveURL("https://connect.composio.dev/fixture");
+  authorized = true;
+  await tab.close();
+  await expect.poll(() => answers,{timeout:10000}).toEqual([{choices:["Connected"]}]);
 });

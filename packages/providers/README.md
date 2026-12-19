@@ -29,8 +29,9 @@ Create a single router instance in the API with `createProviderRouter()`. Call `
 | POST `/browser/:id/screenshot` | Artifact |
 | POST `/browser/:id/close` | BrowserSession and replay Artifact |
 | GET `/artifacts/:id` | Private artifact bytes |
-| GET `/connections` | Connection[] |
-| POST `/connections/connect` | Connection |
+| GET `/connections/apps` | ManagedApp[] from the managed OAuth catalog |
+| GET `/connections` | Connection[] optionally filtered by repeated `app` query parameters |
+| POST `/connections/connect` | Connection for the requested `app` slug |
 | GET `/connections/:id/read` | Inbox preview and fixture drafts |
 | POST `/connections/:id/drafts` | DraftApproval (requires operationId, subject, body) |
 | POST `/connections/approvals/:id` | DraftApproval (decision: approve or deny) |
@@ -72,10 +73,16 @@ BINDU_AGENTCORE_SMOKE=1 pnpm --filter @bindu/providers exec tsx src/agentcore-li
 Verify interactive DCV input and owner playback through the deployed app as
 part of live acceptance.
 
-## Gmail via Composio
+## Managed apps via Composio
 
-Set `BINDU_TOOL_PROVIDER=composio` and supply a server-side Composio project key. The project key needs access to create a Gmail session and Connect Link, verify and revoke connected accounts, and invoke account-scoped Proxy Execute. Bindu derives the Composio user ID from the verified Supabase identity. The Gmail identity is chosen during the Connect Link consent flow.
+Set `BINDU_TOOL_PROVIDER=composio` and `COMPOSIO_API_KEY` on the API. Use `BINDU_MODEL_PROVIDER=sarvam` with its server key for live chat. The catalog is cached for one hour. It includes Composio-managed OAuth 1 and OAuth 2 toolkits with actions. Bindu keeps one private connection per app per verified owner, shared across their bots and schedules. Existing Gmail connections carry over on first use.
 
-From **Connections**, choose **Connect Gmail**, open **Authorize Gmail**, then return to Bindu and choose **Check connection**. A verified connection can list five inbox subjects and snippets. In chat it can stage one unsent Gmail draft per turn. The approval card shows the exact subject and body. Only an approval from the same owner and run can create it. If Gmail does not confirm a write, Bindu shows an interrupted result and asks the user to check Gmail Drafts before starting a new request.
+Choose **Apps** or ask a bot to connect a service. Clicking Connect opens the provider consent flow. The hosted link stays out of chat history. Return to Bindu to check progress, or reopen the authorization link if the popup was blocked. The actor checks for completion in the background for 15 minutes. Opening the waiting chat checks again. Skip declines the connection request.
 
-The mocked provider suite checks owner binding, connection reuse after restart, denial, stale approvals, and loss of response after a write. For live acceptance, connect the approved mailbox, ask the bot to summarize the inbox, deny one draft, approve a separately requested draft and confirm it appears exactly once in Gmail Drafts. Use a second Bindu identity to check that the mailbox and approval are inaccessible. The live check requires interactive Gmail consent.
+Pi searches tool metadata on demand. The server resolves the action version, account and permissions before execution. Bindu uses the versioned tools execution endpoint for account-bound calls. Provider read hints allow reads, creates and updates require confirmation, and destructive, unclassified and selected sensitive operations are blocked. These controls limit tool execution independently of the scopes on the provider consent screen. If a change loses its response, check the destination before requesting it again. Write receipts and connection state rely on the single-host private provider volume.
+
+### Verification
+
+- Run `pnpm --filter @bindu/providers test` for owner isolation, multiple accounts, stale approvals and replay after response loss.
+- With the Sarvam key in the environment, run `BINDU_SMOKE_APPS=1 pnpm --filter @bindu/api exec vitest run src/runtime.test.ts -t 'live Sarvam (continues|resumes)'` for live model turns with simulated connections and writes.
+- For a live account check, use a dedicated test account. Ask for tomorrow's meetings, complete Calendar consent and verify the original turn resumes. Connect a second app, deny a change, then approve a separate request and verify exactly one result. Confirm that another Bindu identity cannot use either account or approve the request. Disconnect the test accounts when done.

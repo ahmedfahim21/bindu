@@ -1,5 +1,6 @@
 "use client";
 /** A durable run ID is created before subscription. Navigating away never cancels the run. */
+import { AppQuestion } from "./app-connections";
 import { ApprovalCard, QuestionCard } from "./chat-decisions";
 import { Dictation } from "./dictation";
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
@@ -256,7 +257,9 @@ const RunCard = memo(function RunCard({ api, bot, run, onImage }: { api: ApiClie
       <MessageContent data-testid="assistant-reply">
         <MessageResponse streaming={!terminal && index === parts.length - 1}>{part}</MessageResponse>
       </MessageContent>
-    </Message> : <QuestionCard key={`question-${part.id}`} item={part} answer={answers.get(part.id)}
+    </Message> : part.apps ? <AppQuestion api={api} key={part.id} item={part} answer={answers.get(part.id)}
+      active={currentStatus === "waiting" && !stopping}
+      submit={answer => api.json(`${runPath(bot.id, run.id)}/questions/${encodeURIComponent(part.id)}`, post(answer))} /> : <QuestionCard key={`question-${part.id}`} item={part} answer={answers.get(part.id)}
       active={currentStatus === "waiting" && !stopping}
       submit={answer => api.json(`${runPath(bot.id, run.id)}/questions/${encodeURIComponent(part.id)}`, post(answer))} />)}
     {Array.from(approvals.values()).map((approval) => <ApprovalCard key={approval.id} approval={approval} decide={(approved) => decide(approval, approved)} />)}

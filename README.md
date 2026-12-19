@@ -9,7 +9,7 @@ Bindu is an open source Grok Bot / Muse alternative built on [Rivet](https://riv
 - Read streaming replies with Markdown, including links, lists, tables, and code.
 - Search the public web and get links to sources when Tavily is configured.
 - Ask a bot to schedule work in chat. Pause or resume it from the schedule panel.
-- Connect Gmail, read inbox previews, and approve drafts before they’re created.
+- Connect managed apps in chat or the Apps directory, resume the same task and review changes before they run.
 - Watch a browser session, take control, and view screenshots or replays.
 - Reopen chat to see updates from runs that kept going in the background.
 - Install Bindu as a web app and turn on private notifications per device.
@@ -53,7 +53,7 @@ To check end-to-end delivery locally, use `pnpm dev:fixture`, enable notificatio
 
 - **Web** · Next.js, React, TypeScript, Tailwind CSS, and Streamdown
 - **Agent** · Rivet Actors, Pi Durable, and Sarvam GLM 5.3 Flash
-- **Sign-in and tools** · Supabase Auth, Playwright, AWS AgentCore Browser, and Composio Gmail
+- **Sign-in and tools** · Supabase Auth, Playwright, AWS AgentCore Browser, and Composio managed apps
 - **Deployment** · Docker Compose, Caddy, and AWS
 
 ## What’s upcoming

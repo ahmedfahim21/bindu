@@ -9,7 +9,9 @@ export type Run = { id: string; botId: string; prompt: string; imageIds?: string
 export type ChatRun = Run & { events?: RunEvent[] };
 export type ChatPage = { runs: ChatRun[]; before?: string };
 export type ChatCursor = { before: string } | { after: string };
-export type UserQuestion = { id: string; question: string; options: string[]; multiple: boolean };
+export type ManagedApp = { slug: string; name: string; description: string; categories: string[] };
+export type AppAction = { app: string; connectionId: string; tool: string; version: string; preview: string };
+export type UserQuestion = { apps?: ManagedApp[]; action?: AppAction; id: string; question: string; options: string[]; multiple: boolean };
 export type QuestionAnswer = { choices: string[]; custom?: string };
 export type Approval = {
   id: string;
@@ -20,7 +22,7 @@ export type Approval = {
 };
 export type Connection = {
   id: string;
-  app: "fixture-inbox" | "gmail";
+  app: string;
   status: "pending" | "connected" | "revoked";
   connectLink?: string;
 };

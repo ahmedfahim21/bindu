@@ -230,7 +230,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
       <div className="flex items-center gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:mx-3 md:px-0">
         <div className="flex min-w-0 flex-1 md:hidden">{search}</div>
         {profile(false)}
-        <ConnectionPanel api={api} fixture={clientAuth.mode === "fixture"} />
+        <ConnectionPanel api={api} />
       </div>
     </nav>
     <section className={cn("flex min-w-0 flex-1 flex-col", sidebar && "max-md:invisible")}>

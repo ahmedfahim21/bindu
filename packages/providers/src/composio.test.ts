@@ -3,7 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { ComposioGmail } from "./composio.js";
+import { permission } from "./catalog.js";
+import { ComposioClient } from "./composio.js";
 import { ConnectionService } from "./connections.js";
 import { FixtureStore, ProviderError } from "./store.js";
 
@@ -68,7 +69,7 @@ test("owner-bound Gmail connection, explicit approvals and ambiguous draft dedup
     if (loseResponse) throw new Error("simulated lost response after Gmail accepted the write");
     return Response.json({status: 200, data: {id: "draft_id"}});
   };
-  const service = () => new ConnectionService(new FixtureStore(dir), new ComposioGmail("fake-project-key", fetcher));
+  const service = () => new ConnectionService(new FixtureStore(dir), new ComposioClient("fake-project-key", fetcher));
   try {
     const first = service();
     const connection = await first.connect("alice");
@@ -109,5 +110,99 @@ test("owner-bound Gmail connection, explicit approvals and ambiguous draft dedup
     assert.equal(created, 2);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("managed directory, separate private accounts, action policy and durable receipts", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "bindu-managed-"));
+  const toolkit = (slug: string, scheme: string) => ({
+    slug, name: slug, composio_managed_auth_schemes: [scheme],
+    meta: {description: slug, categories:[{name:"productivity"}], tools_count:4},
+  });
+  const tools = [
+    ["NOTION_SEARCH", "readOnlyHint"], ["NOTION_CREATE_PAGE", "createHint"],
+    ["NOTION_DELETE", "destructiveHint"], ["NOTION_UNKNOWN", "openWorldHint"],
+    ["NOTION_EXECUTE_SQL", "readOnlyHint"], ["NOTION_CUSTOM_API_REQUEST", "updateHint"],
+  ].map(([slug,tag]) => ({slug, name:slug, version:"20261201", tags:[tag], toolkit:{slug:"notion"}}));
+  assert.equal(permission({...tools[0],slug:"STRIPE_CREATE_REPORT_RUN",toolkit:{slug:"stripe"}}),"blocked");
+  assert.equal(permission({...tools[0],slug:"SLACK_SEND_MESSAGE"}),"approval");
+  let pages = 0;
+  let writes = 0;
+  let loseResponse = false;
+  let active = true;
+  const dispatched: {user_id:string; connected_account_id:string; arguments:unknown; version:string}[] = [];
+  const fetcher: typeof fetch = async (url, options) => {
+    const {pathname, searchParams} = new URL(String(url));
+    const path = pathname.replace("/api/v3.1/", "");
+    const body = JSON.parse(String(options?.body ?? "{}"));
+    if (path === "toolkits") {
+      pages++;
+      return Response.json(searchParams.has("cursor") ? {items:[toolkit("notion","OAUTH2")]} :
+        {items:[toolkit("gmail","OAUTH2"),toolkit("trello","OAUTH1"),toolkit("other","API_KEY")], next_cursor:"page2"});
+    }
+    if (path === "tool_router/session") return Response.json({session_id:"session"});
+    if (path === "tool_router/session/session/link") return Response.json({
+      connected_account_id:"ca_" + body.toolkit, redirect_url:"https://connect.composio.dev/fixture",
+    });
+    if (path === "connected_accounts") {
+      const filter = searchParams.get("toolkit_slugs");
+      const slugs = filter ? [filter] : ["gmail","notion"];
+      return Response.json({items:searchParams.get("user_ids") === "alice" ? slugs.map(slug => ({
+        id:"ca_" + slug, toolkit:{slug}, status:active ? "ACTIVE" : "INITIATED",
+        is_disabled:false, auth_config:{is_disabled:false},
+      })) : []});
+    }
+    if (path.endsWith("/revoke")) return Response.json({});
+    if (path === "tools") return Response.json({items:tools});
+    if (path.startsWith("tools/execute/")) {
+      dispatched.push(body);
+      if (path.includes("CREATE")) writes++;
+      if (loseResponse) throw new Error("lost");
+      return Response.json({successful:true, data:{page:"ok"}});
+    }
+    return Response.json(tools.find(tool => path === "tools/" + tool.slug));
+  };
+  const open = () => new ConnectionService(new FixtureStore(dir), new ComposioClient("fixture", fetcher));
+  try {
+    const service = open();
+    const [apps] = await Promise.all([service.apps(), service.apps()]);
+    assert.deepEqual(apps.map(app => app.slug), ["gmail","trello","notion"]);
+    assert.equal(pages, 2);
+    await assert.rejects(service.connect("alice","other"), status(400));
+    const [gmail,notion] = await Promise.all(["gmail","notion"].map(slug => service.connect("alice",slug)));
+    active = false;
+    assert.equal((await service.list("alice")).filter(row => row.status === "pending").length, 2);
+    active = true;
+    assert.equal((await open().list("alice")).filter(row => row.status === "connected" && !row.connectLink).length, 2);
+    assert.deepEqual(await service.list("bob"), []);
+    await assert.rejects(service.revoke("bob",notion.id), status(404));
+    assert.deepEqual((await service.catalog!.search("notion","")).map(row => row.permission), ["read","approval"]);
+    for (const tool of tools.slice(2)) await assert.rejects(service.execute("alice",tool.slug,"{}","blocked"),status(403));
+    const missing = await service.execute("bob","NOTION_SEARCH","{}","read");
+    assert.ok("connect" in missing && missing.connect?.slug === "notion");
+    const read = await service.execute("alice","NOTION_SEARCH","{}","read");
+    assert.ok("result" in read && read.result.includes("untrustedAppData"));
+    const stage = () => service.execute("alice","NOTION_CREATE_PAGE",'{"title":"Plan"}',"run/task");
+    const proposed = await stage();
+    assert.ok("action" in proposed && proposed.action);
+    const {action} = proposed;
+    assert.equal(writes, 0);
+    await assert.rejects(service.execute("alice",action.tool,"{}","new",action), status(409));
+    const dispatch = (client: ConnectionService, id: string) => client.execute("alice",action.tool,action.preview,id,action);
+    await Promise.all([dispatch(service,"run/task"),dispatch(service,"run/task")]);
+    await dispatch(open(),"run/task");
+    assert.equal(writes, 1);
+    assert.deepEqual(dispatched[1], {user_id:"alice",connected_account_id:"ca_notion",version:"20261201",arguments:{title:"Plan"}});
+    loseResponse = true;
+    const uncertain = await dispatch(service,"run/2");
+    assert.ok("result" in uncertain && uncertain.result.includes("unknown"));
+    assert.deepEqual(await dispatch(open(),"run/2"), uncertain);
+    assert.equal(writes, 2);
+    await service.revoke("alice",notion.id);
+    await service.connect("alice","notion");
+    await assert.rejects(dispatch(service,"run/3"), status(409));
+    assert.equal((await service.list("alice",["gmail"]))[0].id,gmail.id);
+  } finally {
+    await rm(dir, {recursive:true,force:true});
   }
 });
