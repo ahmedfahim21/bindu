@@ -1,5 +1,7 @@
 import { expect, test, vi } from "vitest";
-import type { AgentCoreBrowserService } from "@bindu/providers";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { appTools } from "./app-tools.js";
+import type { AgentCoreBrowserService, ConnectionService } from "@bindu/providers";
 import { browserChanged, browserHooks, decideBrowser, finishBrowser, parkBrowser } from "./browser.js";
 import { enqueue, newOwnerState, setStatus } from "./state.js";
 
@@ -115,4 +117,23 @@ test("browser images stop after four observations and after human control",async
   browserChanged(state,run,session);
   expect(await hooks.step({action:"snapshot"})).toBe("result");
   expect(automate.mock.calls.at(-1)?.[3].visual).toBe(false);
+});
+
+test("managed app tools check browser state on every call, including after a restart", async () => {
+  const {state, run} = pending();
+  const hooks = browserHooks({} as AgentCoreBrowserService, "owner", state, run, async () => {});
+  const apps = vi.fn().mockResolvedValue([]);
+  const service = {catalog: {apps}} as unknown as ConnectionService;
+  const tools = appTools(service, "owner", run.id, () => false, () => !hooks.started()).tools!;
+  const input = {apps:["calendar"], app:"calendar", tool:"LIST_EVENTS", arguments:"{}"};
+  const api = {} as Parameters<typeof tools[number]["execute"]>[1];
+  for (const tool of tools) {
+    expect(await tool.execute(input, api, context)).toMatchObject({
+      isError: true, output: [{text: "Managed apps are disabled during browser work."}],
+    });
+  }
+  expect(apps).not.toHaveBeenCalled();
+  delete state.browsing![run.id];
+  await tools.find(tool => tool.name === "find_apps")!.execute(input, api, context);
+  expect(apps).toHaveBeenCalledOnce();
 });

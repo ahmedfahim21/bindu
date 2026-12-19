@@ -1,7 +1,7 @@
 "use client";
 /** Profile settings for account usage and device notifications. */
 import { Tabs } from "radix-ui";
-import { Bell, ChartColumn } from "lucide-react";
+import { PenUnderline } from "./bindu-art";
 import { NotificationsPanel } from "./notifications";
 import { useEffect, useState } from "react";
 import type { PlanPercent, PlanUsage } from "@bindu/contracts";
@@ -21,17 +21,27 @@ function recoveryTime(at: number, now: number) {
 
 export function SettingsDialog({api, onClose}: {api: ApiClient; onClose(): void}) {
   const [busy, setBusy] = useState(false);
-  const tab = "flex h-10 items-center justify-center gap-1.5 rounded-full text-sm font-medium text-muted-foreground data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm";
+  const tab = "flex h-10 items-center justify-center gap-1.5 rounded-full text-sm font-medium text-muted-foreground data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm data-[state=active]:[&_svg]:fill-(--sun)";
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl sm:max-w-md sm:p-6">
       <DialogHeader className="text-left">
-        <DialogTitle>Settings</DialogTitle>
+        <DialogTitle className="mb-1 text-lg"><PenUnderline>Settings</PenUnderline></DialogTitle>
         <DialogDescription className="sr-only">Review weekly usage and manage notifications on this device.</DialogDescription>
       </DialogHeader>
       <Tabs.Root defaultValue="usage" className="min-w-0 space-y-4">
         <Tabs.List aria-label="Settings" className="grid grid-cols-2 rounded-full bg-muted p-1">
-          <Tabs.Trigger value="usage" className={tab} disabled={busy}><ChartColumn className="size-4" />Usage</Tabs.Trigger>
-          <Tabs.Trigger value="notifications" className={tab}><Bell className="size-4" />Notifications</Tabs.Trigger>
+          <Tabs.Trigger value="usage" className={tab} disabled={busy}>
+            <svg aria-hidden viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+              <path d="M2 20l.4-8 4-.4.2 8.2zM10 20 9.5 4l4.8-.4.2 16.1zM18 20l-.3-11 4.2.3.1 10.5z"/>
+            </svg>
+            Usage
+          </Tabs.Trigger>
+          <Tabs.Trigger value="notifications" className={tab}>
+            <svg aria-hidden viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 18q3-4 3-8c0-7 11-8 12-1q.4 5 3 7.5zM10 20.5q2 3 5-.5M3 5l-1 2m17-4 2 2"/>
+            </svg>
+            Notifications
+          </Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="usage"><UsagePanel api={api} /></Tabs.Content>
         <Tabs.Content value="notifications"><NotificationsPanel api={api} busy={busy} setBusy={setBusy} /></Tabs.Content>
@@ -76,7 +86,7 @@ function Breakdown(usage: PlanUsage) {
       <p className="text-muted-foreground"><strong className="text-3xl font-medium tracking-tight text-foreground">{percent}%</strong> used</p>
       <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="progressbar" aria-label="Weekly usage"
         aria-valuenow={value(percent)} aria-valuetext={percent + "% used"} aria-valuemax={100}>
-        <div className="h-full rounded-full bg-blue-600 dark:bg-blue-400" style={{width: value(percent) + "%", minWidth: percent ? 3 : 0}} />
+        <div className="h-full rounded-full bg-(--print)" style={{width: value(percent) + "%", minWidth: percent ? 3 : 0}} />
       </div>
       <p className="text-xs text-muted-foreground">{nextRecovery
         ? "More usage available in " + recoveryTime(nextRecovery, days[6].end)
@@ -99,7 +109,7 @@ function Breakdown(usage: PlanUsage) {
         {days.map(({end, percent}) => <li key={end} className="flex min-w-0 flex-1 flex-col items-center gap-2 text-[11px]">
           <span>{percent}%</span>
           <span className="flex h-20 w-1/2 items-end rounded-sm bg-muted/60">
-            <span className="w-full rounded-sm bg-blue-600 dark:bg-blue-400" style={{height: value(percent) / peak * 100 + "%", minHeight: percent ? 3 : 0}} />
+            <span className="w-full rounded-sm bg-(--print)" style={{height: value(percent) / peak * 100 + "%", minHeight: percent ? 3 : 0}} />
           </span>
           <span className="text-muted-foreground">{weekday.format(end)}</span>
         </li>)}

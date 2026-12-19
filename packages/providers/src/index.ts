@@ -2,9 +2,9 @@ import { join } from "node:path";
 import { visualRecordingEvents } from "./agentcore-recording.js";
 import { createAgentCoreBrowser } from "./agentcore-browser.js";
 import { BrowserService } from "./browser.js";
-import { configuredGmailConnections, ConnectionService } from "./connections.js";
+import { configuredConnections, ConnectionService } from "./connections.js";
 import { FixtureStore, ProviderError } from "./store.js";
-export { BrowserService, configuredGmailConnections, ConnectionService, FixtureStore, ProviderError };
+export { BrowserService, configuredConnections, ConnectionService, FixtureStore, ProviderError };
 export type { Connection, DraftApproval } from "@bindu/contracts";
 
 function json(payload: unknown, status = 200) {
@@ -48,7 +48,7 @@ export function createProviderRouter(options: {dataDir?: string; browserProvider
     ? (options.dataDir ? undefined : configuredBrowser()) ?? createAgentCoreBrowser(store)
     : new BrowserService(store);
   const connections = toolProvider === "fixture" ? new ConnectionService(store) :
-    toolProvider === "composio" ? configuredGmailConnections() : undefined;
+    toolProvider === "composio" ? configuredConnections() : undefined;
 
   async function handle(ownerId: string, req: Request, context?: { runId: string }): Promise<Response | null> {
     const parts = new URL(req.url).pathname.split("/").filter(Boolean);
@@ -99,8 +99,16 @@ export function createProviderRouter(options: {dataDir?: string; browserProvider
         if (!connections) {
           return json({ error: "Tool provider not available in this build" }, 503);
         }
-        if (!id && req.method === "GET") return json(await connections.list(ownerId));
-        if (id === "connect" && !action && req.method === "POST") return json(await connections.connect(ownerId), 201);
+        if (id === "apps" && req.method === "GET") return json(await connections.apps());
+        if (!id && req.method === "GET") {
+          const apps = new URL(req.url).searchParams.getAll("app");
+          return json(await connections.list(ownerId, apps.length ? apps : undefined));
+        }
+        if (id === "connect" && !action && req.method === "POST") {
+          const { app } = req.body ? await body(req) : {};
+          if (app !== undefined && typeof app !== "string") throw new ProviderError(400, "Invalid app");
+          return json(await connections.connect(ownerId, app), 201);
+        }
         if (id && action === "read" && req.method === "GET") return json(await connections.read(ownerId, id));
         if (id && action === "revoke" && req.method === "POST") return json(await connections.revoke(ownerId, id));
         if (id === "approvals" && action && req.method === "POST") {

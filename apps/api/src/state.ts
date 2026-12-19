@@ -18,8 +18,8 @@ export type OwnerState = {
   runs: Run[];
   events: RunEvent[];
   approvals: Approval[];
-  /** IDs whose decision must be resolved by the Gmail broker. */
   browsing?: Record<string, BrowserFlow>;
+  /** IDs whose decision must be resolved by the Gmail broker. */
   gmailApprovalIds?: Record<string, true>;
   schedules: Schedule[];
   receipts: ScheduleReceipt[];
@@ -43,6 +43,26 @@ type EventPayload = WithoutEnvelope<RunEvent>;
 /** Event cursors are monotonic across the owner actor, never message counts. */
 export function emit(state: OwnerState, runId: string, payload: EventPayload) {
   state.events.push({ id: state.nextEventId++, runId, at: new Date().toISOString(), ...payload });
+}
+
+/** Match the last visible turn of each conversation without fetching or marking chats as viewed. */
+export function botPreviews(state: OwnerState) {
+  const latest = new Map<string, Run>();
+  for (let i = state.runs.length - 1; i >= 0 && latest.size < state.bots.length; i--) {
+    const run = state.runs[i];
+    if (!latest.has(run.botId)) latest.set(run.botId, run);
+  }
+  const events = new Map<string, RunEvent[]>();
+  for (const run of latest.values()) events.set(run.id, []);
+  for (const event of state.events) events.get(event.runId)?.push(event);
+  const previews: Record<string, string> = {};
+  for (const run of latest.values()) {
+    const last = messageParts(events.get(run.id)!).at(-1);
+    const text = last && ("text" in last ? last.text : last.question);
+    const preview = (text?.trim() || run.prompt || "Image").replace(/\s+/g, " ");
+    previews[run.botId] = preview.slice(0, 160);
+  }
+  return previews;
 }
 
 /** Follow browser activity across turns, including actions after a run finished. */
@@ -157,17 +177,25 @@ export function decideApproval(state: OwnerState, botId: string, runId: string, 
   return approval;
 }
 
+/** Only the latest unanswered tool on this owner's waiting turn can resume it. */
+export function pendingQuestion(state: OwnerState, botId: string, runId: string, id: string) {
+  const run = state.runs.find(item => item.botId === botId && item.id === runId);
+  if (run?.status !== "waiting") return;
+  const event = state.events.filter(item => item.runId === runId &&
+    (item.type === "question" || item.type === "answer" || item.type === "approval")).at(-1);
+  if (event?.type === "question" && event.question.id === id) return {run, question: event.question};
+}
+
 /** Record one validated answer before the actor resumes this same run. */
 export function answerQuestion(state: OwnerState, botId: string, runId: string, id: string, answer: QuestionAnswer) {
-  const run = state.runs.find(item => item.botId === botId && item.id === runId);
-  if (run?.status !== "waiting") return null;
-  const pending = state.events.filter(event => event.runId === runId &&
-    (event.type === "question" || event.type === "answer" || event.type === "approval")).at(-1);
-  if (pending?.type !== "question" || pending.question.id !== id) return null;
+  const pending = pendingQuestion(state, botId, runId, id);
+  if (!pending) return null;
+  const {run, question} = pending;
+  if (question.apps && (answer.custom || answer.choices.length !== 1)) return null;
   const { choices, custom } = answer;
   const count = choices.length + (custom?.trim() ? 1 : 0);
-  if (!count || (!pending.question.multiple && count > 1) || new Set(choices).size !== choices.length ||
-      choices.some(choice => !pending.question.options.includes(choice))) return null;
+  if (!count || (!question.multiple && count > 1) || new Set(choices).size !== choices.length ||
+      choices.some(choice => !question.options.includes(choice))) return null;
   emit(state, runId, { type: "answer", questionId: id, answer });
   setStatus(state, run, "queued");
   return run;

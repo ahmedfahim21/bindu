@@ -3,7 +3,8 @@
 /** Owner-only browser views and artifacts are fetched with a bearer token, not public URLs. */
 import { useEffect, useState } from "react";
 import { PrivateImage } from "./private-image";
-import { Camera, Monitor } from "lucide-react";
+import { PenIcon } from "./bindu-art";
+import { Camera } from "lucide-react";
 import type { Artifact, BrowserSession, Run } from "@/lib/contracts";
 import { type ApiClient, message, post, runPath } from "@/lib/api";
 import { Button } from "./ui/button";
@@ -57,7 +58,7 @@ export function BrowserPanel({ api, run, initialSession, initialArtifacts, fixtu
           (!pending && <AgentCoreLiveView key={browserPath} api={api} path={`${browserPath}/live-view`} />) :
           <PrivateImage api={api} path={`${browserPath}/${session.provider === "agentcore" ? "preview" : "live-view"}`} label="Browser live view" refreshMs={session.provider === "agentcore" ? 5000 : 1500} className="max-h-[calc(100svh-220px)] max-w-full rounded-lg border object-contain" />}
       </div> : <div className="flex min-h-48 flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Monitor className="size-12" />
+        <PenIcon name="screen" className="size-12" />
         <p>{session?.status === "expired" ? "This session expired. Open a new browser to continue." : session?.status === "closed" ? "Browser session ended." : "Your bot’s screen will appear here."}</p>
       </div>}
       {artifacts.length > 0 && <div className="mt-4 grid w-full max-w-4xl gap-4">
@@ -74,7 +75,7 @@ export function BrowserPanel({ api, run, initialSession, initialArtifacts, fixtu
         </> : <Button disabled={pending} onClick={() => void action("takeover")}>Take control</Button>}
         <Button variant="outline" disabled={pending || session.status === "taken-over"} onClick={() => void action("screenshot")}><Camera /> Screenshot</Button>
         <Button variant="outline" disabled={pending} onClick={() => void action("close")}>Close browser</Button>
-      </> : <Button disabled={pending} onClick={() => void action("start")}><Monitor /> Open browser</Button>}
+      </> : <Button disabled={pending} onClick={() => void action("start")}><PenIcon name="screen" /> Open browser</Button>}
     </footer>
   </section>;
 }

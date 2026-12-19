@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link, { type LinkProps } from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Search, Plus, Pencil, LogOut, Settings } from "lucide-react";
+import { Menu, Pencil, LogOut, Settings } from "lucide-react";
 import { createApi, botPath, post, patch, message } from "@/lib/api";
-import type { Bot } from "@/lib/contracts";
+import type { Bot, BotListItem } from "@bindu/contracts";
 import type { Account, ClientAuth } from "@/lib/supabase/gate";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { signOut } from "@/app/auth/actions";
-import { EmptyInboxArt, Landscape } from "./bindu-art";
+import { EmptyInboxArt, Landscape, PenIcon, PenUnderline } from "./bindu-art";
 import { AvatarPicker, BotAvatar, suggestedAvatar } from "./bot-avatar";
 import { defaultAvatar, type BotAvatar as ChosenAvatar } from "@bindu/contracts/avatar";
 import { ContextMenu } from "radix-ui";
@@ -31,8 +31,14 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
   // One in-memory cache per authenticated shell. Navigation keeps the shell mounted.
   const [queryClient] = useState(() => new QueryClient());
   const api = useMemo(() => createApi(clientAuth), [clientAuth]);
-  const [bots, setBots] = useState<Bot[]>();
-  const [error, setError] = useState<string>();
+  const {data: bots, error: listError} = useQuery({
+    queryKey: ["bots"],
+    queryFn: ({signal}) => api.json<BotListItem[]>("/bots", {signal}),
+    // Pick up scheduled turns and replies from chats without an open stream.
+    refetchInterval: 15_000,
+    retry: 1,
+  }, queryClient);
+  const error = !bots && listError ? message(listError) : undefined;
   const [modal, setModal] = useState<"new" | Bot | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => {
@@ -45,7 +51,6 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
   const sidebar = panel === "bots";
   const schedules = panel === "details";
   const titleButton = useRef<HTMLButtonElement>(null);
-  const [previews, setPreviews] = useState<Record<string, string>>({});
   const active = atBotList ? bots?.[0] : bots?.find((bot) => botPath(bot.id) === pathname);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -99,22 +104,17 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
     };
   }
 
-  useEffect(() => {
-    let live = true;
-    void api.json<Bot[]>("/bots").then(
-      (rows) => { if (live) { setBots(rows); setError(undefined); } },
-      (cause) => { if (live) setError(message(cause)); },
-    );
-    return () => { live = false; };
-  }, [api]);
-
   async function save(name: string, instructions: string, avatar: ChosenAvatar) {
     if (modal && modal !== "new") {
       const updated = await api.json<Bot>(botPath(modal.id), patch({ name, instructions, avatar }));
-      setBots((previous) => previous?.map((bot) => bot.id === updated.id ? updated : bot));
+      await queryClient.cancelQueries({queryKey:["bots"]});
+      queryClient.setQueryData<BotListItem[]>(["bots"], previous =>
+        previous?.map(bot => bot.id === updated.id ? {...bot, ...updated} : bot));
     } else {
       const created = await api.json<Bot>("/bots", post({ name, instructions, avatar }));
-      setBots((previous) => [...(previous ?? []), created]);
+      await queryClient.cancelQueries({queryKey:["bots"]});
+      queryClient.setQueryData<BotListItem[]>(["bots"], previous =>
+        [...(previous ?? []).filter(bot => bot.id !== created.id), created]);
       navigate(botPath(created.id));
     }
     setModal(null);
@@ -144,7 +144,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
   );
   const search = (
     <label className="relative min-w-0 flex-1">
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <PenIcon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input type="search" aria-label="Search bots" placeholder="Search bots" value={query}
         autoFocus={searchOpen} className="h-11 rounded-full bg-background pl-9 md:h-10"
         onChange={(event) => {
@@ -184,9 +184,9 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
           <ThemeToggle className="size-11 md:hidden" />
           <Button ref={searchButton} aria-label="Search bots" aria-expanded={searchOpen} variant="outline" size="icon-lg" className="hidden size-10 rounded-full md:inline-flex"
             onClick={() => { setQuery(""); setSearchOpen(!searchOpen); }}>
-            <Search className="size-5" />
+            <PenIcon name="search" className="size-5" />
           </Button>
-          <Button aria-label="New bot" variant="outline" size="icon-lg" className="size-11 rounded-full md:size-10" onClick={() => setModal("new")}><Plus className="size-5" /></Button>
+          <Button aria-label="New bot" variant="outline" size="icon-lg" className="size-11 rounded-full md:size-10" onClick={() => setModal("new")}><PenIcon name="plus" className="size-5" /></Button>
         </div>
       </div>
       {searchOpen && <div className="hidden px-3 pb-2 md:flex">{search}</div>}
@@ -205,7 +205,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
                 <BotAvatar avatar={bot.avatar ?? defaultAvatar} size={48} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-semibold tracking-tight">{bot.name}</span>
-                  {previews[bot.id] && <span className="block truncate text-sm text-muted-foreground">{previews[bot.id]}</span>}
+                  {bot.lastMessage && <span className="block truncate text-sm text-muted-foreground">{bot.lastMessage}</span>}
                 </span>
               </Link>
             </ContextMenu.Trigger>
@@ -230,7 +230,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
       <div className="flex items-center gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:mx-3 md:px-0">
         <div className="flex min-w-0 flex-1 md:hidden">{search}</div>
         {profile(false)}
-        <ConnectionPanel api={api} fixture={clientAuth.mode === "fixture"} />
+        <ConnectionPanel api={api} />
       </div>
     </nav>
     <section className={cn("flex min-w-0 flex-1 flex-col", sidebar && "max-md:invisible")}>
@@ -238,8 +238,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {active ? <QueryClientProvider client={queryClient}>
           <Chat header={header} key={active.id} api={api} bot={active} fixture={clientAuth.mode === "fixture"}
-            showDetails={schedules} onCloseDetails={() => showDetails(false)}
-            onPreview={(preview) => setPreviews((previous) => ({ ...previous, [active.id]: preview }))} />
+            showDetails={schedules} onCloseDetails={() => showDetails(false)} />
         </QueryClientProvider> :
           <main className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto px-6 py-20 text-center">
             {header}
@@ -247,7 +246,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
             {bots === undefined ? <p className="text-sm text-muted-foreground">{error ? "Could not open Bindu." : "Loading your bots…"}</p> : !atBotList ? <><h2 className="font-semibold">Bot not found</h2><Link {...shellLink("/bots")} className="text-sm underline">Return to your bots</Link></> :
               <div><h2 className="greeting">Create your first bot</h2>
                 <p className="mt-3 max-w-sm text-muted-foreground">Give it a name and a job. It can keep working even when you close this tab.</p>
-                <Button className="mt-6 h-11 rounded-full px-5" onClick={() => setModal("new")}><Plus /> Get started</Button>
+                <Button className="mt-6 h-11 rounded-full px-5" onClick={() => setModal("new")}><PenIcon name="plus" /> Get started</Button>
               </div>
             }
           </main>}
@@ -273,7 +272,7 @@ function BotForm({ existing, botCount, onSave, onClose }: { existing?: Bot; botC
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
     <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto rounded-3xl sm:max-w-lg sm:p-6">
-      <DialogHeader><DialogTitle>{existing ? "Bot settings" : "New bot"}</DialogTitle><DialogDescription>Choose an avatar, name and optional instructions.</DialogDescription></DialogHeader>
+      <DialogHeader className="gap-3"><DialogTitle>{existing ? <>Bot <PenUnderline>settings</PenUnderline></> : <>New <PenUnderline>bot</PenUnderline></>}</DialogTitle><DialogDescription>Choose an avatar, name and optional instructions.</DialogDescription></DialogHeader>
       <form className="grid min-w-0 grid-cols-1 gap-2" onSubmit={submit}>
         <AvatarPicker avatar={avatar} onChange={setAvatar} disabled={busy} previewSize={96} />
         <label htmlFor="bot-name" className="font-medium">Name</label><Input id="bot-name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={80} />

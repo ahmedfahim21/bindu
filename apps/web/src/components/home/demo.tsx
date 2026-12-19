@@ -2,10 +2,10 @@
 
 /** A self-contained inbox with the same decisions and avatars as signed-in chat. */
 import { useRef, useState, type CSSProperties } from "react";
-import { ArrowRight, ArrowUp, CalendarClock, ChevronDown, LayoutGrid, Menu, Monitor, RotateCcw, X } from "lucide-react";
+import { ArrowRight, CalendarClock, ChevronDown, Menu, RotateCcw, X } from "lucide-react";
 import type { QuestionAnswer } from "@/lib/contracts";
 import { BotAvatar, suggestedAvatar } from "../bot-avatar";
-import { BotPortrait, Landscape } from "../bindu-art";
+import { BotPortrait, Landscape, PenIcon } from "../bindu-art";
 import { ApprovalCard, QuestionCard } from "../chat-decisions";
 import { Switch } from "../ui/switch";
 import { Dialog } from "radix-ui";
@@ -165,7 +165,7 @@ function Conversation({ scene, progress, update, next }: {
       </div>
     </div>
     {result && !progress.followedUp ?
-      <button className="composer tour-compose" onClick={followUp}>{scene.followUp}<span><ArrowUp size={19}/></span></button> :
+      <button className="composer tour-compose" onClick={followUp}>{scene.followUp}<span><PenIcon name="send" className="size-[19px]"/></span></button> :
       <div className="tour-status">
         <span>{result ? "Caught up" : "Waiting for your response"}</span>
         <button onClick={next}>Next bot <ArrowRight size={16}/></button>
@@ -206,7 +206,7 @@ export function Demo() {
             <span><strong>{item.name}</strong><span>{response(item, threads[i] ?? {}) ?? item.request}</span></span>
           </button>)}
           <Landscape className="mt-auto w-full"/>
-          <a className="tour-apps" href="#apps" onClick={() => setPanel("chat")}><LayoutGrid size={17}/> Apps</a>
+          <a className="tour-apps" href="#apps" onClick={() => setPanel("chat")}><PenIcon name="apps" className="size-[17px]"/> Apps</a>
         </div>
         <div className="tour-chat">
           <div className="tour-bar">
@@ -231,7 +231,7 @@ export function Demo() {
             </div>
             <h4>Screen</h4>
             <Dialog.Trigger asChild>
-              <Button variant="outline" className="w-full justify-start"><Monitor/> See bot’s screen</Button>
+              <Button variant="outline" className="w-full justify-start"><PenIcon name="screen"/> See bot’s screen</Button>
             </Dialog.Trigger>
           </aside>
           <Cinema key={version + "-" + index} bot={scene.name}/>

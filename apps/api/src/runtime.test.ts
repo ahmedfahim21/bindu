@@ -80,6 +80,8 @@ test("native actor persists streamed events after HTTP acknowledgment and isolat
   const all = await events(await request(`${path}/${run.id}/events`));
   expect(all.map(e=>e.type)).toEqual(["status","status","text","text","status"]);
   expect(all.filter(e=>e.type==="text").map(e=>e.text).join("")).toBe("I received your message: hello");
+  expect(await parsed(await request("bots"))).toContainEqual({...bot, lastMessage:"I received your message: hello"});
+  expect(await parsed(await request("bots","GET",undefined,"fixture-bob"))).not.toContainEqual(expect.objectContaining({id:bot.id}));
   const history = `bots/${bot.id}/history`;
   expect(await parsed(await request(history))).toEqual({runs:[{ ...run, status:"completed", events:all }]});
   expect(await parsed(await request(history+"?after="+run.id))).toEqual({runs:[]});
@@ -425,3 +427,89 @@ test("Rivet retries a background push without a client or another bot turn", asy
     send.mockReset();
   }
 }, 30_000);
+
+test.runIf(process.env.BINDU_SMOKE_APPS === "1")("live Sarvam continues a parked app request using a simulated private connection", async () => {
+  const {configuredConnections} = await import("@bindu/providers");
+  vi.stubEnv("BINDU_MODEL_PROVIDER", "sarvam");
+  vi.stubEnv("BINDU_TOOL_PROVIDER", "composio");
+  vi.stubEnv("COMPOSIO_API_KEY", "unused");
+  const service = configuredConnections()!;
+  const app = {slug:"googlecalendar", name:"Google Calendar", description:"Calendar", categories:["calendar"]};
+  const apps = vi.spyOn(service.catalog!, "apps").mockResolvedValue([app]);
+  const list = vi.spyOn(service, "list").mockResolvedValue([]);
+  try {
+    const bot = await parsed<Bot>(await request("bots","POST",{name:"App smoke"}));
+    const {path,url,question} = await waitingQuestion(bot,
+      "Please connect my Google Calendar. After it connects say exactly calendar-ready. Do not read any events.");
+    expect(question.apps).toEqual([app]);
+    expect((await request(url, "POST", {choices:["Connected"]})).status).toBe(404);
+    list.mockResolvedValue([{id:"calendar",app:app.slug,status:"connected"}]);
+    expect((await request(url, "POST", {choices:["Connected"]},"fixture-bob")).status).toBe(404);
+    expect((await request(url, "POST", {choices:["Connected"]})).ok).toBe(true);
+    const journal = await events(await request(path + "/events"));
+    expect(journal.filter(e => e.type === "answer")).toHaveLength(1);
+    expect(journal.at(-1)).toMatchObject({type:"status",status:"completed"});
+    expect(journal.filter(e => e.type === "text").map(e => e.text).join("")).toContain("calendar-ready");
+  } finally {
+    list.mockRestore();
+    apps.mockRestore();
+    vi.unstubAllEnvs();
+  }
+}, 90000);
+
+test.runIf(process.env.BINDU_SMOKE_APPS === "1")("live Sarvam resumes an approved tool with the original action", async () => {
+  const {configuredConnections} = await import("@bindu/providers");
+  vi.stubEnv("BINDU_MODEL_PROVIDER", "sarvam");
+  vi.stubEnv("BINDU_TOOL_PROVIDER", "composio");
+  vi.stubEnv("COMPOSIO_API_KEY", "unused");
+  const service = configuredConnections()!;
+  const app = {slug:"notion", name:"Notion", description:"Notes", categories:["notes"]};
+  const action = {app:app.slug,connectionId:"private",tool:"NOTION_CREATE_PAGE",version:"1",preview:'{"title":"Brief"}'};
+  const apps = vi.spyOn(service.catalog!, "apps").mockResolvedValue([app]);
+  const list = vi.spyOn(service,"list").mockResolvedValue([{id:"private",app:app.slug,status:"connected"}]);
+  const search = vi.spyOn(service,"search").mockResolvedValue({tools:[{tool:action.tool,description:"Create page",parameters:undefined}],steps:[]});
+  const tool = vi.spyOn(service.catalog!,"tool").mockResolvedValue({
+    slug:action.tool,version:"1",name:"Create page",toolkit:{slug:"notion"},description:"Create a page by title",
+    input_parameters:{type:"object",properties:{title:{type:"string"}},required:["title"]},tags:["createHint"],
+  });
+  const execute = vi.spyOn(service,"execute").mockImplementation(async (_owner,_tool,_args,_run,_task,decision) =>
+    decision === "approve" ? {result:"Created page reference 54721"} : {action,app,title:"Create page"});
+  try {
+    const bot = await parsed<Bot>(await request("bots","POST",{name:"Write smoke"}));
+    const {path,url,question} = await waitingQuestion(bot,
+      'Use app_execute with NOTION_CREATE_PAGE and {"title":"Brief"} to create my Notion page. After approval report its reference number.');
+    expect(question.action).toEqual(action);
+    expect((await request(url,"POST",{choices:[],custom:"Approve"})).status).toBe(404);
+    expect((await request(url,"POST",{choices:["Approve"]})).ok).toBe(true);
+    const journal = await events(await request(path + "/events"));
+    expect(journal.at(-1)).toMatchObject({type:"status",status:"completed"});
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute.mock.calls[1].slice(0,5)).toEqual(execute.mock.calls[0].slice(0,5));
+    expect(execute.mock.calls[1][5]).toBe("approve");
+    expect(journal.filter(e => e.type === "text").map(e => e.text).join("")).toContain("54721");
+  } finally {
+    for (const mock of [apps,list,search,tool,execute]) mock.mockRestore();
+    vi.unstubAllEnvs();
+  }
+},90000);
+
+test("background connection check resumes only the owner’s pending turn once", async () => {
+  const {configuredConnections} = await import("@bindu/providers");
+  vi.stubEnv("BINDU_TOOL_PROVIDER", "fixture");
+  try {
+    const bot = await parsed<Bot>(await request("bots","POST",{name:"App return"}));
+    const {path,url,question} = await waitingQuestion(bot, "/connect demo");
+    const actor = client.owner.getOrCreate(["fixture-alice"]);
+    const run = path.split("/").at(-1)!;
+    expect((await request(url, "POST", {choices:["Connected"]})).status).toBe(404);
+    expect((await request(url, "POST", {choices:[],custom:"Connected"})).status).toBe(404);
+    await configuredConnections()!.connect("fixture-alice");
+    await actor.checkApps(bot.id, run, question.id, Date.now());
+    await actor.checkApps(bot.id, run, question.id, Date.now());
+    const journal = await events(await request(path + "/events"));
+    expect(journal.filter(e => e.type === "answer")).toHaveLength(1);
+    expect(journal.at(-1)).toMatchObject({type:"status",status:"completed"});
+  } finally {
+    vi.unstubAllEnvs();
+  }
+},15000);

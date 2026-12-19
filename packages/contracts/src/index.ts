@@ -2,6 +2,8 @@
 import type { BotAvatar } from "./avatar.js";
 
 export type Bot = { id: string; name: string; instructions: string; createdAt: string; avatar?: BotAvatar };
+/** Only the owner’s bot list includes a bounded excerpt of the latest chat message. */
+export type BotListItem = Bot & { lastMessage?: string };
 export type RunStatus = "queued" | "running" | "waiting" | "completed" | "failed" | "cancelled" | "interrupted";
 export const chatImageLimits = { count: 10, bytes: 5 * 1024 * 1024, types: ["image/jpeg", "image/png", "image/webp"] };
 /** A prompt belongs to the run itself. An assistant bubble starts at its first text event. */
@@ -12,7 +14,9 @@ export type Run = { id: string; botId: string; prompt: string; replyTo?: ReplyQu
 export type ChatRun = Run & { events?: RunEvent[] };
 export type ChatPage = { runs: ChatRun[]; before?: string; previousCreatedAt?: string };
 export type ChatCursor = { before: string } | { after: string };
-export type UserQuestion = { id: string; question: string; options: string[]; multiple: boolean };
+export type ManagedApp = { slug: string; name: string; description: string; categories: string[] };
+export type AppAction = { app: string; connectionId: string; tool: string; version: string; preview: string };
+export type UserQuestion = { apps?: ManagedApp[]; action?: AppAction; id: string; question: string; options: string[]; multiple: boolean };
 export type QuestionAnswer = { choices: string[]; custom?: string };
 export type Approval = {
   id: string;
@@ -23,7 +27,7 @@ export type Approval = {
 };
 export type Connection = {
   id: string;
-  app: "fixture-inbox" | "gmail";
+  app: string;
   status: "pending" | "connected" | "revoked";
   connectLink?: string;
 };
