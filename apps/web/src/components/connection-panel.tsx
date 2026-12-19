@@ -2,13 +2,13 @@
 /** Account-wide app connections, shared by all bots. */
 import { useEffect, useRef, useState } from "react";
 import type { ManagedApp } from "@bindu/contracts";
-import { Search, ChevronDown, ChevronRight, LayoutGrid, XIcon } from "lucide-react";
+import { ChevronDown, ChevronRight, XIcon } from "lucide-react";
 import { useSwipeable } from "react-swipeable";
 import { useWebHaptics } from "web-haptics/react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { type ApiClient, message } from "@/lib/api";
 import { Button } from "./ui/button";
-import { AppSparkle, BotPortrait, PenUnderline } from "./bindu-art";
+import { AppSparkle, BotPortrait, PenIcon, PenUnderline } from "./bindu-art";
 import { BotAvatar } from "./bot-avatar";
 import { AppIcon, AppRow, useConnections } from "./app-connections";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
@@ -38,7 +38,7 @@ export function ConnectionPanel(props: Props) {
   }
   return <Dialog open={open} onOpenChange={changeOpen}>
     <DialogTrigger asChild>
-      <Button aria-label="Connections" title="Connections" size="icon-lg" variant="outline" className="size-11 gap-2 rounded-full md:h-10 md:w-auto md:px-4"><LayoutGrid className="size-[18px]" /><span className="hidden md:inline">Apps</span></Button>
+      <Button aria-label="Connections" title="Connections" size="icon-lg" variant="outline" className="size-11 gap-2 rounded-full md:h-10 md:w-auto md:px-4"><PenIcon name="apps" className="size-[18px]" /><span className="hidden md:inline">Apps</span></Button>
     </DialogTrigger>
     <DialogContent showCloseButton={false} className="overflow-hidden rounded-3xl p-0 max-md:top-auto max-md:bottom-0 sm:max-w-none max-md:max-w-none max-md:motion-safe:data-[state=open]:animate-[show-apps_180ms_ease-out] max-md:motion-safe:data-[state=closed]:animate-[hide-apps_150ms_ease-in] max-md:translate-y-0 max-md:rounded-b-none md:max-w-[min(94vw,1024px)]">
       <AppList {...props} onClose={() => changeOpen(false)} />
@@ -113,7 +113,7 @@ function AppList({ api, onClose }: Props & { onClose: () => void }) {
       </div>
       <DialogDescription className="sr-only">All your bots can use apps connected to your account.</DialogDescription>
       <label className="mt-5 flex h-11 items-center gap-2.5 rounded-full border border-foreground/15 bg-foreground/[0.045] px-4 text-muted-foreground focus-within:outline-2 focus-within:outline-ring">
-        <Search className="size-4 shrink-0"/>
+        <PenIcon name="search" className="size-4 shrink-0"/>
         <input data-slot="app-search" type="search" aria-label="Search apps" placeholder="Search apps" className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
           value={search} onChange={event => {setSearch(event.target.value); list.current?.scrollTo(0,0);}}/>
       </label>
