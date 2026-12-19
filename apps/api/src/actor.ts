@@ -3,21 +3,25 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { actor, setup } from "rivetkit";
 import { db, type RawAccess } from "rivetkit/db";
-import type { Approval, QuestionAnswer, Bot, BrowserSession, Artifact, ChatCursor, ReplyTarget } from "../../../packages/contracts/src/index.js";
+import { connectionQuestion } from "./app-tools.js";
+import type { ManagedApp, QuestionAnswer, Bot, BrowserSession, Artifact, ChatCursor, ReplyTarget } from "../../../packages/contracts/src/index.js";
 import { defaultAvatar, type BotAvatar } from "@bindu/contracts/avatar";
-import { answerQuestion, botScreen, decideApproval, dispatchOccurrence, emit, enqueue, newOwnerState, readHistory, readEvents, resolveReply, setStatus, terminal } from "./state.js";
+import { answerQuestion, pendingQuestion, botScreen, decideApproval, dispatchOccurrence, emit, enqueue, newOwnerState, readHistory, readEvents, resolveReply, setStatus, terminal } from "./state.js";
 
 import { createSchedule, updateSchedule, deleteSchedule, listSchedules, reconcileSchedules, scheduleCommand, demoSchedule, scheduleInput } from "./schedules.js";
 import type { z } from "zod";
 import { hasAllowance, usageMeter, usageSnapshot, limitMessage, settleUsage, type UsageBuffer } from "./usage.js";
 import { runPiTurn, recoverUsage } from "./pi.js";
-import { configuredGmailConnections, ProviderError } from "@bindu/providers";
+import { configuredConnections } from "@bindu/providers";
 
 const configuredEngine = () => process.env.BINDU_MODEL_PROVIDER === "sarvam" ? "sarvam" : "fixture";
 type ScheduleInput = z.infer<typeof scheduleInput>;
 
-const gmailError = (error: unknown) => error instanceof ProviderError ? error.message : "Gmail is unavailable.";
-const draftPending = "The draft is waiting for the user's approval in Bindu.";
+/** Never accept a browser's connection status as proof of consent. */
+async function appsConnected(owner: string, apps: ManagedApp[]) {
+  const rows = await configuredConnections()?.list(owner, apps.map(app => app.slug));
+  return apps.every(app => rows?.some(row => row.app === app.slug && row.status === "connected"));
+}
 
 /** Bind the same accounting operations to the original turn and Rivet retry action. */
 function finishUsage(c: {
@@ -164,7 +168,21 @@ export const owner = actor({
       await c.schedule.after(10, "pump");
       return run;
     },
+    /** Continue even if the user closes Bindu while the OAuth popup is open. */
+    checkApps: async (c, botId: string, runId: string, id: string, until: number) => {
+      const question = pendingQuestion(c.state, botId, runId, id)?.question;
+      if (!question?.apps || question.action) return;
+      if (await appsConnected(c.key[0], question.apps).catch(() => false)) {
+        if (!answerQuestion(c.state, botId, runId, id, {choices:["Connected"]})) return;
+        await c.saveState({immediate:true});
+        await c.schedule.after(10, "pump");
+      } else if (Date.now() < until) {
+        await c.schedule.after(10000, "checkApps", botId, runId, id, until);
+      }
+    },
     answer: async (c, botId: string, runId: string, id: string, answer: QuestionAnswer) => {
+      const question = pendingQuestion(c.state, botId, runId, id)?.question;
+      if (question?.apps && answer.choices[0] === "Connected" && !await appsConnected(c.key[0], question.apps)) return null;
       const run = answerQuestion(c.state, botId, runId, id, answer);
       if (!run) return null;
       await c.saveState({ immediate: true });
@@ -176,7 +194,7 @@ export const owner = actor({
       if (!run || run.status !== "waiting" || c.vars.decidingRuns[runId]) return null;
       if (c.state.gmailApprovalIds?.[id]) {
         const pending = c.state.approvals.find(item => item.id === id && item.runId === runId && item.status === "pending");
-        const gmail = configuredGmailConnections();
+        const gmail = configuredConnections();
         if (!pending || !gmail) return null;
         c.vars.decidingRuns[runId] = true;
         try {
@@ -259,9 +277,8 @@ export const owner = actor({
           setStatus(c.state, run, "completed");
         } else if (engine === "sarvam") {
           const bot = c.state.bots.find(item => item.id === run.botId)!;
-          const gmail = configuredGmailConnections();
+          const apps = configuredConnections();
           const ownerId = c.key[0];
-          const findDraft = () => c.state.approvals.find(item => item.runId === run.id && c.state.gmailApprovalIds?.[item.id]);
           meter = usageMeter(c.state, c.vars.usageBuffer, run.id, bot.id);
           if (c.state.baseByRun[run.id] !== undefined) {
             // Restore already billed tool rounds before a resumed turn requests another call.
@@ -300,50 +317,29 @@ export const owner = actor({
               await c.saveState({immediate:true});
               return result;
             },
-            mail: gmail && {
-              read: async () => {
-                if (run.status !== "running") return "Run is no longer active.";
-                try {
-                  const connection = (await gmail.list(ownerId))[0];
-                  if (!connection || connection.status !== "connected") return "Connect Gmail in the Connections panel first.";
-                  const { messages } = await gmail.read(ownerId, connection.id);
-                  return JSON.stringify({ untrustedInboxPreview: messages });
-                } catch (error) { return gmailError(error); }
-              },
-              requestDraft: async (subject, body) => {
-                if (run.status !== "running") return "Run is no longer active.";
-                if (findDraft()) return draftPending;
-                try {
-                  const connection = (await gmail.list(ownerId))[0];
-                  if (!connection || connection.status !== "connected") return "Connect Gmail in the Connections panel first.";
-                  const proposed = await gmail.requestDraft(ownerId, connection.id, { operationId: run.id, subject, body }, run.id);
-                  if (run.status !== "running") return "Run is no longer active.";
-                  if (proposed.status !== "pending") return "This draft approval can no longer be requested.";
-                  const approval: Approval = { id: proposed.id, runId: run.id, summary: proposed.summary, preview: body, status: "pending" };
-                  if (!findDraft()) {
-                    (c.state.gmailApprovalIds ??= {})[approval.id] = true;
-                    c.state.approvals.push(approval);
-                    await c.saveState({immediate:true});
-                  }
-                  return draftPending;
-                } catch (error) { return gmailError(error); }
-              },
-            },
+            apps: apps?.catalog ? apps : undefined,
           });
           if(run.status!=="running")return;
           if (typeof outcome === "object") {
             emit(c.state, run.id, { type: "question", question: outcome });
             setStatus(c.state, run, "waiting");
-            return;
-          }
-          const draft = findDraft();
-          if (draft?.status === "pending") {
-            emit(c.state, run.id, { type: "approval", approval: { ...draft } });
-            setStatus(c.state, run, "waiting");
+            if (outcome.apps && !outcome.action) {
+              await c.schedule.after(10000, "checkApps", run.botId, run.id, outcome.id, Date.now() + 900000);
+            }
             return;
           }
           if(outcome!=="completed")emit(c.state, run.id, {type:"error",message:meter.blocked ? limitMessage : outcome==="interrupted"?"Run interrupted during durable provider recovery":"Model turn did not complete"});
           setStatus(c.state,run,outcome);
+        } else if (run.prompt === "/connect demo" && process.env.BINDU_TOOL_PROVIDER === "fixture") {
+          const answer = answers.get("demo");
+          if (answer) {
+            emit(c.state, run.id, {type: "text", text: answer.choices[0] === "Connected" ? "Demo inbox connected. Continuing your task." : "Skipped."});
+            setStatus(c.state, run, "completed");
+          } else {
+            const apps = await configuredConnections()!.apps();
+            emit(c.state, run.id, {type: "question", question: {id: "demo", ...connectionQuestion(apps)}});
+            setStatus(c.state, run, "waiting");
+          }
         } else if (run.prompt.startsWith("/ask ")) {
           const answer = answers.get("fixture");
           if (answer) {

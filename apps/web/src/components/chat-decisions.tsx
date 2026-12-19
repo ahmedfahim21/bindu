@@ -2,7 +2,8 @@
 
 /** Shared decision UI. Callers own submission, whether in chat or a local example. */
 import { useState } from "react";
-import { ArrowUp, Check, LoaderCircle, ShieldCheck } from "lucide-react";
+import { PenIcon } from "./bindu-art";
+import { Check, LoaderCircle, ShieldCheck } from "lucide-react";
 import { ApiError, message } from "@/lib/api";
 import type { Approval, UserQuestion, QuestionAnswer } from "@/lib/contracts";
 import { Button } from "./ui/button";
@@ -72,7 +73,7 @@ export function QuestionCard({ item, answer, active, submit }: {
           className="h-10 min-w-0 flex-1 rounded-lg bg-transparent px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
           value={custom} onChange={event => setCustom(event.target.value)} />
         <Button type="submit" aria-label="Submit answer" className="rounded-full" size="icon"
-          disabled={!choices.length && !custom.trim()}>{pending ? <LoaderCircle className="animate-spin" /> : <ArrowUp className="size-5" />}</Button>
+          disabled={!choices.length && !custom.trim()}>{pending ? <LoaderCircle className="animate-spin" /> : <PenIcon name="send" className="size-5" />}</Button>
       </div>
       {error && <p role="alert" className="mt-2 text-destructive">{error}</p>}
     </fieldset>

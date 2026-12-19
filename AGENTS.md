@@ -14,6 +14,7 @@ Use the development email/password form with the pre-created user from `BINDU_DE
 
 - Commit each suitable, verified piece of work. Use a single imperative subject in sentence case after the type prefix, for example `feat: Add schedule pause and resume` or `fix: Preserve chat events on reconnect`.
 - Use a branch for a reviewable change and separate worktrees for subagents whose work overlaps in time. Use PRs when a change needs review or integration. Keep unrelated edits out of the commit and PR.
+- Always open pull requests ready for review. Never create draft pull requests.
 - Write PR titles in the same format as commit subjects. Start with a lowercase type prefix such as `feat:`, `fix:`, or `docs:`, followed by one short imperative phrase in sentence case that summarizes the overall change. For example, `feat: Add PWA and notifications support`.
 - Write the PR description for someone who has never seen the project or the discussion. Open with who it helps, what problem it solves, and what they can do now.
 - Summarize the full branch against its base in plain language. Skip the iteration history, internal design names, and diff-style diagrams. When updating a PR, reread the full change before rewriting the title and body.

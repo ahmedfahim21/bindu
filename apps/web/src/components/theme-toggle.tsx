@@ -25,7 +25,8 @@ import {
   themeChoices,
   type ThemeChoice,
 } from "@/lib/theme";
-import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
+import { PenIcon } from "./bindu-art";
+import { MoonIcon, SunIcon } from "lucide-react";
 import { useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
 
 /** The words shown for each choice. */
@@ -52,7 +53,7 @@ function ThemeIcon({ choice }: { choice: ThemeChoice }): ReactNode {
     case "dark":
       return <MoonIcon />;
     case "system":
-      return <MonitorIcon />;
+      return <PenIcon name="screen" />;
     default: {
       const exhaustive: never = choice;
       return exhaustive;

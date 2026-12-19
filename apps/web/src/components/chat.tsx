@@ -1,14 +1,15 @@
 "use client";
 /** A durable run ID is created before subscription. Navigating away never cancels the run. */
+import { AppQuestion } from "./app-connections";
 import { ApprovalCard, QuestionCard } from "./chat-decisions";
 import { Dictation } from "./dictation";
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { ArrowUp, Mic, Paperclip, X, LoaderCircle, Monitor, Square } from "lucide-react";
+import { X, LoaderCircle, Square } from "lucide-react";
 import { type ApiClient, botPath, post, runPath, message } from "@/lib/api";
 import type { Approval, Bot, BotScreen, ChatRun, Run, ReplyQuote, QuestionAnswer } from "@/lib/contracts";
 import { useChatHistory } from "@/lib/use-chat-history";
 import { terminalStatuses, useRunEvents } from "@/lib/use-run-events";
-import { BotPortrait } from "./bindu-art";
+import { BotPortrait, PenIcon } from "./bindu-art";
 import { BotAvatar } from "./bot-avatar";
 import { defaultAvatar } from "@bindu/contracts/avatar";
 import { chatImageLimits as limits, messageParts } from "@bindu/contracts";
@@ -145,7 +146,7 @@ export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, o
           event.target.value = "";
         }} />
         {!dictating && <Button type="button" variant="ghost" size="icon-lg" className="size-11 rounded-full bg-muted" aria-label="Attach images"
-          title="Attach up to 10 images, 5 MB each" disabled={pending || files.length >= limits.count} onClick={() => picker.current?.click()}><Paperclip className="size-5" /></Button>}
+          title="Attach up to 10 images, 5 MB each" disabled={pending || files.length >= limits.count} onClick={() => picker.current?.click()}><PenIcon name="clip" className="size-5" /></Button>}
         <Textarea ref={promptRef} readOnly={pending || dictating} onPaste={event => {
           if (event.clipboardData.files.length) { event.preventDefault(); attach(event.clipboardData.files); }
         }} aria-label="Message" maxLength={20000} placeholder={`Message ${bot.name}…`} value={prompt} onChange={(event) => setPrompt(event.target.value)} className={`max-h-48 min-h-11 min-w-0 resize-none px-1.5 py-2.5 leading-6 md:text-base border-none bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent ${dictating ? (prompt ? "w-full" : "hidden") : "flex-1"}`} onKeyDown={(event) => {
@@ -159,8 +160,8 @@ export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, o
               selection.current = [input.selectionStart, input.selectionEnd];
               setError(undefined);
               setDictating(true);
-            }}><Mic className="size-5" /></Button>}
-        <Button aria-label="Send message" type="submit" size="icon-lg" className="size-11 rounded-full" disabled={dictating || pending || (!prompt.trim() && !files.length)}>{pending ? <LoaderCircle className="animate-spin" /> : <ArrowUp className="size-5" />}</Button>
+            }}><PenIcon name="mic" className="size-5" /></Button>}
+        <Button aria-label="Send message" type="submit" size="icon-lg" className="size-11 rounded-full" disabled={dictating || pending || (!prompt.trim() && !files.length)}>{pending ? <LoaderCircle className="animate-spin" /> : <PenIcon name="send" className="size-5" />}</Button>
       </form>
     </div>
   </section>
@@ -171,9 +172,9 @@ export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, o
     </DialogContent>
   </Dialog>}
   {showDetails && <SchedulesPanel api={api} bot={bot} onClose={onCloseDetails}>
-    <div className="px-5 py-4">
-      <h2 className="mb-2 text-sm font-semibold">Screen</h2>
-      <Button className="w-full justify-start" variant="outline" onClick={() => setScreenOpen(true)}><Monitor /> See bot’s screen</Button>
+    <div className="px-4 py-4">
+      <h2 className="mb-3 font-semibold">Screen</h2>
+      <Button className="h-12 w-full justify-start gap-2.5 rounded-2xl px-3" variant="outline" onClick={() => setScreenOpen(true)}><PenIcon name="screen" className="size-6" /> See bot’s screen</Button>
     </div>
   </SchedulesPanel>}
   {screenOpen && <ScreenDialog api={api} bot={bot} runs={runs ?? []} fixture={fixture} onClose={() => setScreenOpen(false)} />}
@@ -267,7 +268,9 @@ const RunCard = memo(function RunCard({ api, bot, run, onImage, onReply, previou
     {parts.map((part, index) => "text" in part ? <ChatMessage sender={bot.name} key={part.eventId} at={part.at ?? run.createdAt}
       quote={{runId:run.id, eventId:part.eventId, text:part.text}} onReply={onReply}>
       <MessageResponse streaming={!terminal && index === parts.length - 1}>{part.text}</MessageResponse>
-    </ChatMessage> : <QuestionCard key={`question-${part.id}`} item={part} answer={answers.get(part.id)}
+    </ChatMessage> : part.apps ? <AppQuestion api={api} key={part.id} item={part} answer={answers.get(part.id)}
+      active={currentStatus === "waiting" && !stopping}
+      submit={answer => api.json(`${runPath(bot.id, run.id)}/questions/${encodeURIComponent(part.id)}`, post(answer))} /> : <QuestionCard key={`question-${part.id}`} item={part} answer={answers.get(part.id)}
       active={currentStatus === "waiting" && !stopping}
       submit={answer => api.json(`${runPath(bot.id, run.id)}/questions/${encodeURIComponent(part.id)}`, post(answer))} />)}
     {Array.from(approvals.values()).map((approval) => <ApprovalCard key={approval.id} approval={approval} decide={(approved) => decide(approval, approved)} />)}

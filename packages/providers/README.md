@@ -29,8 +29,9 @@ Create a single router instance in the API with `createProviderRouter()`. Call `
 | POST `/browser/:id/screenshot` | Artifact |
 | POST `/browser/:id/close` | BrowserSession and replay Artifact |
 | GET `/artifacts/:id` | Private artifact bytes |
-| GET `/connections` | Connection[] |
-| POST `/connections/connect` | Connection |
+| GET `/connections/apps` | ManagedApp[] from the managed OAuth catalog |
+| GET `/connections` | Connection[] optionally filtered by repeated `app` query parameters |
+| POST `/connections/connect` | Connection for the requested `app` slug |
 | GET `/connections/:id/read` | Inbox preview and fixture drafts |
 | POST `/connections/:id/drafts` | DraftApproval (requires operationId, subject, body) |
 | POST `/connections/approvals/:id` | DraftApproval (decision: approve or deny) |
@@ -72,10 +73,21 @@ BINDU_AGENTCORE_SMOKE=1 pnpm --filter @bindu/providers exec tsx src/agentcore-li
 Verify interactive DCV input and owner playback through the deployed app as
 part of live acceptance.
 
-## Gmail via Composio
+## Managed apps via Composio
 
-Set `BINDU_TOOL_PROVIDER=composio` and supply a server-side Composio project key. The project key needs access to create a Gmail session and Connect Link, verify and revoke connected accounts, and invoke account-scoped Proxy Execute. Bindu derives the Composio user ID from the verified Supabase identity. The Gmail identity is chosen during the Connect Link consent flow.
+Set `BINDU_TOOL_PROVIDER=composio` and `COMPOSIO_API_KEY` on the API. Use `BINDU_MODEL_PROVIDER=sarvam` with its server key for live chat. The catalog is cached for one hour. It includes Composio-managed OAuth 1 and OAuth 2 toolkits with actions. Bindu keeps one private connection per app per verified owner, shared across their bots and schedules. Existing Gmail connections carry over on first use.
 
-From **Connections**, choose **Connect Gmail**, open **Authorize Gmail**, then return to Bindu and choose **Check connection**. A verified connection can list five inbox subjects and snippets. In chat it can stage one unsent Gmail draft per turn. The approval card shows the exact subject and body. Only an approval from the same owner and run can create it. If Gmail does not confirm a write, Bindu shows an interrupted result and asks the user to check Gmail Drafts before starting a new request.
+Choose **Apps** or ask a bot to connect a service. Clicking Connect opens the provider consent flow. The hosted link stays out of chat history. Return to Bindu to check progress, or reopen the authorization link if the popup was blocked. The actor checks for completion in the background for 15 minutes. Opening the waiting chat checks again. Skip declines the connection request.
 
-The mocked provider suite checks owner binding, connection reuse after restart, denial, stale approvals, and loss of response after a write. For live acceptance, connect the approved mailbox, ask the bot to summarize the inbox, deny one draft, approve a separately requested draft and confirm it appears exactly once in Gmail Drafts. Use a second Bindu identity to check that the mailbox and approval are inaccessible. The live check requires interactive Gmail consent.
+Bindu opens a [Composio Tool Router session](https://docs.composio.dev/docs/sessions) for each app a turn uses, pinned to the verified owner and private connected account. Composio searches for actions, recommends steps and runs individual calls. Bindu disables the workbench, bulk execution and connection management in action sessions. The Apps directory and chat cards handle authorization through separate Connect Links.
+
+Composio's [session approvals](https://docs.composio.dev/docs/governance/approvals) are experimental. Sessions allow reads, pause creates and updates, and exclude destructive and unclassified tools. Bindu also restricts sensitive actions and keeps selected finance and advertising apps read-only. The server checks the returned session configuration before use. There is no direct execution fallback.
+
+When Composio requests a decision, Bindu shows the app, action and arguments in chat. Approve applies once. Bindu sends the decision to the original session after rechecking the connection, action version and arguments. Session IDs, optional request state and pending approvals stay on the private provider volume. Keep this volume persistent on the single API host. If a write loses its response, check the destination before requesting it again.
+
+### Verification
+
+- Run `pnpm --filter @bindu/providers test` for owner isolation, multiple accounts, stale approvals and replay after response loss.
+- With a Composio key, run `BINDU_SMOKE_COMPOSIO=1 pnpm --filter @bindu/providers test` to exercise live Tool Router search and both approval decisions on a public Hacker News read. The test deletes its disposable session.
+- With the Sarvam key in the environment, run `BINDU_SMOKE_APPS=1 pnpm --filter @bindu/api exec vitest run src/runtime.test.ts -t 'live Sarvam (continues|resumes)'` for live model turns with simulated connections and writes.
+- For a live account check, use a dedicated test account. Ask for tomorrow's meetings, complete Calendar consent and verify the original turn resumes. Connect a second app, deny a change, then approve a separate request and verify exactly one result. Confirm that another Bindu identity cannot use either account or approve the request. Disconnect the test accounts when done.

@@ -155,17 +155,25 @@ export function decideApproval(state: OwnerState, botId: string, runId: string, 
   return approval;
 }
 
+/** Only the latest unanswered tool on this owner's waiting turn can resume it. */
+export function pendingQuestion(state: OwnerState, botId: string, runId: string, id: string) {
+  const run = state.runs.find(item => item.botId === botId && item.id === runId);
+  if (run?.status !== "waiting") return;
+  const event = state.events.filter(item => item.runId === runId &&
+    (item.type === "question" || item.type === "answer" || item.type === "approval")).at(-1);
+  if (event?.type === "question" && event.question.id === id) return {run, question: event.question};
+}
+
 /** Record one validated answer before the actor resumes this same run. */
 export function answerQuestion(state: OwnerState, botId: string, runId: string, id: string, answer: QuestionAnswer) {
-  const run = state.runs.find(item => item.botId === botId && item.id === runId);
-  if (run?.status !== "waiting") return null;
-  const pending = state.events.filter(event => event.runId === runId &&
-    (event.type === "question" || event.type === "answer" || event.type === "approval")).at(-1);
-  if (pending?.type !== "question" || pending.question.id !== id) return null;
+  const pending = pendingQuestion(state, botId, runId, id);
+  if (!pending) return null;
+  const {run, question} = pending;
+  if (question.apps && (answer.custom || answer.choices.length !== 1)) return null;
   const { choices, custom } = answer;
   const count = choices.length + (custom?.trim() ? 1 : 0);
-  if (!count || (!pending.question.multiple && count > 1) || new Set(choices).size !== choices.length ||
-      choices.some(choice => !pending.question.options.includes(choice))) return null;
+  if (!count || (!question.multiple && count > 1) || new Set(choices).size !== choices.length ||
+      choices.some(choice => !question.options.includes(choice))) return null;
   emit(state, runId, { type: "answer", questionId: id, answer });
   setStatus(state, run, "queued");
   return run;

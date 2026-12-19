@@ -1,7 +1,72 @@
 "use client";
 
-/** Small illustrations shared by the sign-in screen and the bot inbox. */
+/** Illustrations and pen marks shared across Bindu. */
 import { useRef, type ReactNode } from "react";
+
+/** Keep the pen stroke aligned with the word at every heading size. */
+export function PenUnderline({ children }: { children: string }) {
+  return <span className="relative inline-block">{children}
+    <svg aria-hidden viewBox="0 0 56 9" preserveAspectRatio="none"
+      className="pointer-events-none absolute -bottom-[0.42em] -left-1 h-[0.45em] w-[calc(100%+0.5rem)] fill-(--print)">
+      <path d="M1 5Q22-1 53 2q4 .5 1 2Q29 3 2 7Q0 7 1 5M17 8Q34 4 49 6Q29 7 17 8"/>
+    </svg>
+  </span>;
+}
+
+/** A pen check for confirmed connections and active schedules. */
+export function PenCheck() {
+  return <svg aria-hidden viewBox="0 0 22 19" className="size-5 shrink-0 text-teal-700 dark:text-teal-300" fill="none">
+    <path d="M2 10q3 1 6 6Q13 7 20 2" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+      pathLength="1" strokeDasharray="1" className="motion-safe:animate-[draw-check_320ms_ease-out]"/>
+  </svg>;
+}
+
+/** Small alarm clock for an empty schedule list. */
+export function ClockDoodle() {
+  return <svg aria-hidden viewBox="0 0 56 48" className="h-10 w-auto text-foreground" fill="none"
+    stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M17 37l-4 6m24-6 4 5M13 14l4 3m21-2 3-4"/>
+    <path fill="var(--sun)" d="M10 16C2 9 14 0 19 7ZM35 6c5-7 17 2 10 9Z"/>
+    <path fill="var(--paper)" d="M27 9C5 9 5 42 28 41c21-1 21-33-1-32Z"/>
+    <path d="m27 16 1 10 7 2M4 22l-2 3m49-5 3 2M24 5l5-.5"/>
+  </svg>;
+}
+
+const controls = {
+  clip: <path d="M20.7 10.1c-2.4 2.2-6.3 6.8-9.3 9.5-5.7 5.1-12.1-1.9-7.3-7.2l9-9c3.9-3.6 9 1.2 5.5 5.1L10 17.2c-2.2 2.1-4.6-.4-2.7-2.5l7.5-7.4" />,
+  mic: <>
+    <path d="M8.6 5.6c.2-4.8 7.1-4.9 7.1-.1l-.2 5.2c-.3 5.1-7.3 4.6-7.1-.2zM4.7 10.3c0 9.9 14.1 10 14.6.2M12 18l.2 3.5m-3.6.4 6.6-.3" />
+    <path strokeWidth="1.5" d="m8.7 6.7 2-.1m-2.1 3 1.5-.1" />
+  </>,
+  send: <path fill="currentColor" stroke="none" d="M10.8 7.5Q8 10 5.6 13c-1.3 1.4-3.1-.1-2-1.6Q7.3 6.8 11 3.6q1.1-1 2.2.1 3.6 4.4 7 7.5c1.3 1.3-.2 3-1.8 1.8q-2.8-2.2-5.2-5.4-.3 5.7.2 12.1c.1 2.2-2.6 2.3-2.7.2q-.4-6.1.1-12.4Z" />,
+  apps: <path d="M3 4q0-1 1.2-1.1l4.4-.3q1.3 0 1.4 1.3l.2 4.8q0 1.2-1.2 1.3l-4.8.2Q3 10.2 3 9Z
+    M14.2 3.8q0-1.3 1.4-1.1l4.5.4q1.2.1 1.1 1.3l-.3 4.7q-.1 1.1-1.3 1l-4.8-.2q-1.1 0-1-1.4Z
+    M2.8 15q0-1.2 1.3-1.2l4.7.2q1.2.1 1.1 1.3l-.1 4.8q-.1 1.1-1.2 1.1l-4.8-.3q-1.2-.1-1.1-1.4Z
+    M13.8 15.2q-.1-1.1 1-1.2l4.9-.4q1.1 0 1.2 1.2l.3 4.8q0 1.2-1.1 1.3l-4.9.2q-1.1.1-1.2-1.1Z" />,
+  search: <>
+    <path d="M10.9 2.9c-9.1-1-11.5 13.7-1.3 14.2 9.3.6 10.3-13.4.8-14.2" />
+    <path strokeWidth="2.8" d="M15.4 15.1q2.3 2.9 5.6 5.8" />
+  </>,
+  plus: <path strokeWidth="2.6" d="M11.5 3.3q.8 8.1.5 17.5M3.2 12.6q7.2-.9 17.6-1.1" />,
+  screen: <path d="M3.4 3.8q8.5-1 17.1-.6 1.7.1 1.6 1.8l-.3 10q0 1.7-1.7 1.7l-16.2.5q-1.7 0-1.7-1.8L1.9 5.6q0-1.6 1.5-1.8Z
+    M9.3 8.6v2.7m5.5-2.9v2.7M12 17l.2 4m-4.4.3 8.5-.4" />,
+};
+
+/** Small pen drawings inherit the control's foreground, including inverted and disabled states. */
+export function PenIcon({ name, className = "size-4" }: { name: keyof typeof controls; className?: string }) {
+  return <svg aria-hidden viewBox="0 0 24 24" className={className} fill="none">
+    <g stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">{controls[name]}</g>
+  </svg>;
+}
+
+/** Small pen marks for the Apps directory and its matching chat cards. */
+export function AppSparkle() {
+  return <svg aria-hidden viewBox="0 0 28 24" className="inline-block h-[1.35em] w-auto align-middle" fill="none"
+    stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
+    <path fill="var(--sun)" d="M9 3q2 7 9 8-6 2-7 10-2-7-9-8 7-3 7-10Z"/>
+    <path d="m22 2 .5 6M19 5.5l6-1m-4 11 3 2"/>
+  </svg>;
+}
 
 /** The folded plane is drawn around its center so it can bank along the dashed line. */
 function Plane() {
