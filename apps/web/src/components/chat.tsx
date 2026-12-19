@@ -25,7 +25,7 @@ import { Textarea } from "./ui/textarea";
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "./ai-elements/conversation";
 import { MessageResponse } from "./ai-elements/message";
 
-export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, onPreview }: { header: ReactNode; api: ApiClient; bot: Bot; fixture: boolean; showDetails: boolean; onCloseDetails: () => void; onPreview: (preview: string) => void }) {
+export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails }: { header: ReactNode; api: ApiClient; bot: Bot; fixture: boolean; showDetails: boolean; onCloseDetails: () => void }) {
   const chat = useRef<HTMLElement>(null);
   const history = useChatHistory(api, bot.id, chat);
   const runs = history.data?.runs;
@@ -63,11 +63,6 @@ export function Chat({ header, api, bot, fixture, showDetails, onCloseDetails, o
   }, [prompt]);
   const path = `${botPath(bot.id)}/runs`;
   const newest = runs?.at(-1);
-  useEffect(() => {
-    if (newest) onPreview(newest.prompt || "Image");
-    // A parent callback changes when the preview changes; only publish when the run changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [newest?.id, newest?.prompt]);
   function attach(list: FileList) {
     if (pending || !list.length) return;
     const next = Array.from(list);

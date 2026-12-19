@@ -5,9 +5,9 @@ import Link, { type LinkProps } from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, Pencil, LogOut, Settings } from "lucide-react";
 import { createApi, botPath, post, patch, message } from "@/lib/api";
-import type { Bot } from "@/lib/contracts";
+import type { Bot, BotListItem } from "@bindu/contracts";
 import type { Account, ClientAuth } from "@/lib/supabase/gate";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { signOut } from "@/app/auth/actions";
 import { EmptyInboxArt, Landscape, PenIcon, PenUnderline } from "./bindu-art";
 import { AvatarPicker, BotAvatar, suggestedAvatar } from "./bot-avatar";
@@ -31,8 +31,14 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
   // One in-memory cache per authenticated shell. Navigation keeps the shell mounted.
   const [queryClient] = useState(() => new QueryClient());
   const api = useMemo(() => createApi(clientAuth), [clientAuth]);
-  const [bots, setBots] = useState<Bot[]>();
-  const [error, setError] = useState<string>();
+  const {data: bots, error: listError} = useQuery({
+    queryKey: ["bots"],
+    queryFn: ({signal}) => api.json<BotListItem[]>("/bots", {signal}),
+    // Pick up scheduled turns and replies from chats without an open stream.
+    refetchInterval: 15_000,
+    retry: 1,
+  }, queryClient);
+  const error = !bots && listError ? message(listError) : undefined;
   const [modal, setModal] = useState<"new" | Bot | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => {
@@ -45,7 +51,6 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
   const sidebar = panel === "bots";
   const schedules = panel === "details";
   const titleButton = useRef<HTMLButtonElement>(null);
-  const [previews, setPreviews] = useState<Record<string, string>>({});
   const active = atBotList ? bots?.[0] : bots?.find((bot) => botPath(bot.id) === pathname);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -99,22 +104,17 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
     };
   }
 
-  useEffect(() => {
-    let live = true;
-    void api.json<Bot[]>("/bots").then(
-      (rows) => { if (live) { setBots(rows); setError(undefined); } },
-      (cause) => { if (live) setError(message(cause)); },
-    );
-    return () => { live = false; };
-  }, [api]);
-
   async function save(name: string, instructions: string, avatar: ChosenAvatar) {
     if (modal && modal !== "new") {
       const updated = await api.json<Bot>(botPath(modal.id), patch({ name, instructions, avatar }));
-      setBots((previous) => previous?.map((bot) => bot.id === updated.id ? updated : bot));
+      await queryClient.cancelQueries({queryKey:["bots"]});
+      queryClient.setQueryData<BotListItem[]>(["bots"], previous =>
+        previous?.map(bot => bot.id === updated.id ? {...bot, ...updated} : bot));
     } else {
       const created = await api.json<Bot>("/bots", post({ name, instructions, avatar }));
-      setBots((previous) => [...(previous ?? []), created]);
+      await queryClient.cancelQueries({queryKey:["bots"]});
+      queryClient.setQueryData<BotListItem[]>(["bots"], previous =>
+        [...(previous ?? []).filter(bot => bot.id !== created.id), created]);
       navigate(botPath(created.id));
     }
     setModal(null);
@@ -205,7 +205,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
                 <BotAvatar avatar={bot.avatar ?? defaultAvatar} size={48} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-semibold tracking-tight">{bot.name}</span>
-                  {previews[bot.id] && <span className="block truncate text-sm text-muted-foreground">{previews[bot.id]}</span>}
+                  {bot.lastMessage && <span className="block truncate text-sm text-muted-foreground">{bot.lastMessage}</span>}
                 </span>
               </Link>
             </ContextMenu.Trigger>
@@ -238,8 +238,7 @@ export function BotShell({ account, clientAuth }: { account: Account; clientAuth
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {active ? <QueryClientProvider client={queryClient}>
           <Chat header={header} key={active.id} api={api} bot={active} fixture={clientAuth.mode === "fixture"}
-            showDetails={schedules} onCloseDetails={() => showDetails(false)}
-            onPreview={(preview) => setPreviews((previous) => ({ ...previous, [active.id]: preview }))} />
+            showDetails={schedules} onCloseDetails={() => showDetails(false)} />
         </QueryClientProvider> :
           <main className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto px-6 py-20 text-center">
             {header}

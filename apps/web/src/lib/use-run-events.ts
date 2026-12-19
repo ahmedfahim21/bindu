@@ -54,7 +54,10 @@ export function useRunEvents(api: ApiClient, run: ChatRun) {
             setEvents((previous) => mergeEvents(previous, [event]));
             // Browser artifacts and late state updates may be written after a
             // run's terminal text. Consume the entire replay before closing.
-            if (event.type === "status" && terminalStatuses.has(event.status)) terminal = true;
+            if (event.type === "status") {
+              terminal = terminalStatuses.has(event.status);
+              if (terminal || event.status === "waiting") void client.invalidateQueries({queryKey:["bots"]});
+            }
           }
           if (terminal) return;
           // A clean EOF without a terminal event is also a disconnect.

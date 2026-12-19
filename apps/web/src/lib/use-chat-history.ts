@@ -89,6 +89,7 @@ export function useChatHistory(api: ApiClient, botId: string, chat: RefObject<HT
   }, [client, botId]);
 
   function addRun(run: ChatRun) {
+    void client.invalidateQueries({queryKey:["bots"]});
     client.setQueryData<History>(key, current => current?.runs.some(item => item.id === run.id)
       ? current : { ...current, runs: [...(current?.runs ?? []), run] });
   }
