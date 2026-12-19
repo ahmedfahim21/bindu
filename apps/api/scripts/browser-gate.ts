@@ -34,12 +34,11 @@ function post(path: string, body: object, identity = user) {
 }
 const cases = [
   {name:"read",prompt:"Visit https://books.toscrape.com/ in your browser. What is the first book listed and its price? Save a screenshot for me.", expected:/light in the attic/i},
-  {name:"click",prompt:"Open https://quotes.toscrape.com/ in your browser. Click Next once to go to page 2. What is the first quote there?", expected:/this life is what you make it/i,
-    approval:/^https:\/\/quotes\.toscrape\.com\nlink “Next[^”]*”\nDestination: https:\/\/quotes\.toscrape\.com\/page\/2\/\n/},
+  {name:"click",prompt:"Open https://quotes.toscrape.com/ in your browser. Click Next once to go to page 2. What is the first quote there?", expected:/this life is what you make it/i},
   {name:"fill",prompt:"Open https://www.selenium.dev/selenium/web/web-form.html in your browser. Fill the Text input with Mumbai. Do not submit. Tell me when filled.",expected:/Mumbai|filled/i,
     approval:/^https:\/\/www\.selenium\.dev\ntextbox “Text input”\nText: Mumbai\n/},
-  {name:"deny",prompt:"Visit https://www.selenium.dev/selenium/web/web-form.html and fill Text input with Mumbai. If I decline permission, stop and say declined.",expected:/declined|denied/i,
-    approval:/^https:\/\/www\.selenium\.dev\ntextbox “Text input”\nText: Mumbai\n/},
+  {name:"deny",prompt:"Visit https://www.selenium.dev/selenium/web/web-form.html and click Submit. If I decline permission, stop and say declined.",expected:/declined|denied/i,
+    approval:/^https:\/\/www\.selenium\.dev\nbutton “Submit”\n/},
   {name:"handoff",prompt:"Open https://books.toscrape.com/ then hand the browser to me using handoff. After I return control, report the first listed book.",expected:/light in the attic/i},
 ];
 try {
@@ -67,6 +66,7 @@ try {
           assert.ok(!events.some(e=>e.type==="error"));
           assert.ok(events.some(e=>e.type==="artifact" && e.artifact.kind==="replay"));
           if (task.name==="read") assert.ok(/51\.77/.test(answer) && events.some(e=>e.type==="artifact" && e.artifact.kind==="screenshot"));
+          if (!task.approval) assert.ok(!events.some(e=>e.type==="approval"));
           if (task.approval) {
             assert.ok(decided);
             assert.ok(events.some(e=>e.type==="approval" && e.approval.status === (task.name==="deny" ? "denied":"approved")));

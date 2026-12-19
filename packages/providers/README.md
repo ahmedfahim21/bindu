@@ -82,7 +82,7 @@ part of live acceptance.
 ### Browser tasks from chat
 
 With the Sarvam and AgentCore providers enabled, Pi can open a site, read its
-accessibility tree, scroll down, request a click, fill or Enter, save a screenshot,
+accessibility tree, scroll down, click, fill a field, press Enter, save a screenshot,
 or hand the browser to the owner. Use a complete HTTPS URL in the request.
 The model chooses the tool. It should prefer connected apps for supported
 operations and Tavily for general research. Bindu blocks search, schedule and
@@ -96,8 +96,24 @@ values are filtered. Visible site content can still reach the model and remain
 in the private conversation history. AWS records browser activity, including
 manual control. Avoid entering sensitive data in recorded sessions.
 
-The server asks before navigating to URLs absent from the prompt, URLs with
-queries or potentially sensitive paths, and before each click, fill or Enter.
+The server decides which actions need approval. The model cannot override it.
+
+- Routine browsing runs automatically. This includes opening a low-risk URL
+  supplied by the user, reading, scrolling, screenshots, recognized same-origin
+  links such as pagination and product pages, and certain view controls such
+  as **Show more** with an explicit button type. Bindu opens recognized links
+  directly to skip click handlers. A search field can receive a short search
+  term from the request.
+- Ask before submitting a form, sending a message, changing an account,
+  entering other text, pressing Enter or using an unfamiliar control. New
+  destinations outside the recognized routes, non-pagination queries and
+  potentially sensitive paths also require review.
+- Use manual control for login and payment. Bindu rejects recognized credential
+  fields and final payment controls such as **Place order**.
+
+These checks rely on labels, attributes and URLs. A misleading site can
+still attach unexpected effects to a browsing action.
+
 Review the origin, control, text or link destination and inspect the page before
 approving. Decisions expire in five minutes. A changed page or target invalidates
 the action. Denial stops browser work on that run. Use handoff for login or
@@ -122,9 +138,9 @@ BINDU_BROWSER_EVAL=1 pnpm --filter @bindu/api exec tsx scripts/browser-gate.ts
 
 Append `read`, `click`, `fill`, `deny` or `handoff` for a single case.
 The script uses ephemeral actors, synthetic identities and live services.
-It checks a product lookup and screenshot, pagination, a verified field fill,
-denial and a simulated takeover/return. Only the named demo controls can be
-approved. It never submits the form. Cleanup removes the synthetic profile and
+It checks a product lookup and screenshot, pagination without approval,
+a verified field fill, denial of Submit and a simulated takeover and return.
+The script only approves the named demo text field. Cleanup removes the synthetic profile and
 local store. Private screenshots and recordings follow bucket retention.
 
 ## Gmail via Composio

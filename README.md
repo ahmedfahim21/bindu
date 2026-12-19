@@ -10,7 +10,7 @@ Bindu is an open source Grok Bot / Muse alternative built on [Rivet](https://riv
 - Search the public web and get links to sources when Tavily is configured.
 - Ask a bot to schedule work in chat. Pause or resume it from the schedule panel.
 - Connect Gmail, read inbox previews, and approve drafts before they’re created.
-- Ask a bot to browse a site, review each click or form entry, take control, and view screenshots or replays.
+- Ask a bot to browse a site, review consequential actions, take control, and view screenshots or replays.
 - Reopen chat to see updates from runs that kept going in the background.
 - Install Bindu as a web app and turn on private notifications per device.
 

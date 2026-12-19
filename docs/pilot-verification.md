@@ -19,18 +19,19 @@ live-provider and public-deployment work in [PLAN.md](../PLAN.md).
 ## Browser evaluation
 
 On December 19, 2026, a local Rivet runner used Sarvam GLM 5.3 Flash and
-agent-browser 0.45.1 with staging AgentCore in ap-south-1. The final
+agent-browser 0.45.1 with staging AgentCore in ap-south-1. The
 [opt-in evaluation](../packages/providers/README.md#paid-end-to-end-evaluation)
 passed five cases. Times include session creation, automatic decisions and
-profile save, with no human wait time.
+profile save, with no human wait time. Pagination timing is from a separate
+repeat after tightening the browser policy.
 
 | Task | Observed result | Time |
 |---|---|---|
-| Read Books to Scrape | Correct first title and price, private screenshot | 15 s |
-| Navigate Quotes to Scrape | Approved Next link and correct first quote on page two | 21 s |
-| Fill Selenium demo | Approved text verified against the field, no submit | 17 s |
-| Deny the same fill | Denial recorded and acknowledged | 12 s |
-| Return control | Screenshot blocked during takeover, owner hand-back resumed the same run | 15 s |
+| Read Books to Scrape | Correct first title and price, private screenshot | 17 s |
+| Navigate Quotes to Scrape | Followed Next without approval and found the correct first quote on page two | 19 s |
+| Fill Selenium demo | Approved text verified against the field, no submit | 20 s |
+| Deny Selenium submission | Submit triggered approval, denial recorded and acknowledged | 13 s |
+| Return control | Screenshot blocked during takeover, owner hand-back resumed the same run | 17 s |
 
 Earlier runs exposed late replay publication and stale AWS profile creation
 tokens after cleanup. The final runs included fixes for both. One earlier

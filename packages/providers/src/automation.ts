@@ -99,6 +99,30 @@ export function pageText(tree: string) {
   return lines.join("\n").slice(0, 12000);
 }
 
+// A link can perform a write even on GET. Inspect both its label and the actual
+// destination, and fail closed for encoded separators or opaque query parameters.
+const consequential = /\b(?:accept|activate|add|agree|apply|approve|archive|authorize|book now|buy|cancel|cart|check ?out|clear|commit|confirm|connect|create|deactivate|decline|delete|destroy|disable|disconnect|donate|download|edit|enable|enroll|execute|follow|invite|join|leave|log ?in|log ?out|order|pay|payment|post|publish|purchase|register|reject|remove|report|reserve|reset|revoke|save|send|share|sign ?(?:up|in|out)|start trial|subscribe|submit|transfer|un ?follow|un ?subscribe|update|upload|vote)\b/i;
+function changesState(value: string) {
+  return consequential.test(value.normalize("NFKC").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[^a-zA-Z]+/g, " "));
+}
+
+function browsingUrl(url: URL) {
+  if (url.hash || /%2f|%5c|%25/i.test(url.pathname)) return false;
+  try {
+    if (changesState(decodeURIComponent(url.pathname))) return false;
+  } catch { return false; }
+  return [...url.searchParams].every(([name,value]) =>
+    /^(page|p|offset|limit|start|per_page)$/i.test(name) && /^\d{1,7}$/.test(value));
+}
+
+/** Only follow a known browsing route on the current origin. Open the URL
+ * directly to avoid executing a page-supplied click handler or form action. */
+function browsingLink(current: URL, target: URL, name: string) {
+  if (target.origin !== current.origin || !browsingUrl(target) || changesState(name)) return false;
+  return /^(?:(?:next|prev(?:ious)?|first|last)(?: page)?|page \d+|\d+|home|back|more|read more|view details|learn more)$/i.test(name.replace(/[←→‹›«»]/g,"").trim())
+    || /^\/(?:articles?|blogs?|catalog(?:ue)?|categor(?:y|ies)|collections?|docs?|documentation|guides?|help|news|page|products?|search|tags?|wiki)(?:\/|$)/i.test(target.pathname);
+}
+
 type Snapshot = { snapshot: string; refs?: Record<string, { role: string; name?: string }> };
 async function inspect(invoke: Invoke) {
   const url = await publicPage((await invoke("get", "url")).trim());
@@ -123,7 +147,7 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
   if (action === "open") {
     const url = destinationUrl(command.url ?? "");
     const explicit = prompt.match(/https:\/\/[^\s<>"']+/gi)?.some(token => URL.parse(token)?.href === url.href);
-    if (!explicit || permit || url.search || /\b(?:delete|unsubscribe|checkout|confirm|logout|signout|purchase)\b/i.test(url.pathname)) {
+    if (!explicit || permit || !browsingUrl(url)) {
       const pending = review("Open a website in your saved browser?", url.href);
       if (pending) return pending;
     }
@@ -145,12 +169,18 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
     }
     const label = target.role + " “" + name + "”";
     const selector = "@" + id;
+    let routine = false;
     if (action === "fill" || action === "enter") {
       const type = (await invoke("get", "attr", selector, "type")).trim();
       const autocomplete = (await invoke("get", "attr", selector, "autocomplete")).trim();
       if (/password|file|hidden/i.test(type) || /password|one-time-code|cc-|webauthn/i.test(autocomplete)) {
         reject("Use handoff for sign-in or payment details.");
       }
+      // Search inputs can send keystrokes to the site. Allow only literal,
+      // short terms found in the request, outside URLs and sensitive prompts.
+      routine = action === "fill" && !!text && /^(?:search|filter)(?: .*)?$/i.test(name)
+        && !sensitive.test(prompt) && (type === "search" || (target.role === "searchbox" && /^(?:text|null)?$/.test(type)))
+        && /^[\p{L}][\p{L}\p{N} -]{1,79}$/u.test(text) && prompt.replace(/https?:\/\/\S+/gi, "").includes(text);
     }
     let destination = "";
     if (action === "click") {
@@ -159,15 +189,23 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
         const link = URL.parse(href, url);
         if (!link || !href || href === "null") reject("Use handoff for this link.");
         destination = destinationUrl(link.href).href;
+        routine = browsingLink(url,link,name);
+      } else if (target.role === "button" && browsingUrl(url) &&
+          /^(?:next page|previous page|show more|load more|show less|expand|collapse|zoom in|zoom out|open menu|close menu|show filters|hide filters)$/i.test(name)) {
+        // An omitted type can submit a form, including when the label looks harmless.
+        const type = (await invoke("get", "attr", selector, "type")).trim().toLowerCase();
+        const href = (await invoke("get", "attr", selector, "href")).trim();
+        routine = type === "button" && (!href || href === "null");
       }
-      args = ["click", selector];
+      args = routine && destination ? ["open", destination] : ["click", selector];
     } else if (action === "fill" && ["textbox","searchbox","combobox"].includes(target.role) &&
         text && text.length <= 500 && !text.startsWith("-") && text === clean(text) && !sensitive.test(text)) {
       args = ["fill", selector, text];
     } else if (action === "enter" && ["textbox","searchbox","combobox"].includes(target.role)) {
       args = ["press", "Enter"];
     } else reject("Unsupported input. Use browser handoff for private fields.");
-    const pending = review(
+    // Always validate an existing permit, even if a changed destination now looks routine.
+    const pending = routine && permit === undefined ? undefined : review(
       action === "click" ? "Click this control?" : action === "fill" ? "Enter this text?" : "Press Enter in this field?",
       url.origin + "\n" + label + (destination ? "\nDestination: " + destination : "") + (action === "fill" ? "\nText: " + text : "") + "\nThis may submit information or change your account.", key(page + destination));
     if (pending) return pending;
@@ -180,7 +218,7 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
   if (!active()) reject("Run stopped.");
   await invoke(...args);
   if (action === "fill" && (await invoke("get", "value", args[1])).trimEnd() !== text) {
-    throw new Error("The field did not retain the approved text.");
+    throw new Error("The field did not retain the requested text.");
   }
   const { page, text: snapshot } = await inspect(invoke);
   return { page, text: action === "fill" ? "Field value verified. " + snapshot : snapshot };

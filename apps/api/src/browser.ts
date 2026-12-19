@@ -161,7 +161,7 @@ export type BrowserHooks = ReturnType<typeof browserHooks>;
 export function browserExtension(hooks: BrowserHooks) {
   return defineExtension({name:"bindu-browser",tools:[defineTool({
     name:"browser",
-    description:"Operate a real website, one action per turn. open(url) returns an accessibility snapshot. Use snapshot to refresh. click(ref), fill(ref,text), enter(ref) require user approval. scroll moves down. screenshot saves a private image for the user. handoff pauses for manual login. Never request passwords in chat.",
+    description:"Operate a real website, one action per turn. open(url) returns an accessibility snapshot. Use snapshot to refresh. Use click(ref), fill(ref,text), enter(ref) as needed. Bindu handles approvals automatically for consequential or ambiguous actions. Follow ordinary links and page controls without asking in chat. scroll moves down. screenshot saves a private image for the user. handoff pauses for manual login. Never request passwords in chat.",
     parameters:obj({action:oneOf(browserActions),url:opt(str({maxLength:2048})),ref:opt(str({maxLength:10})),text:opt(str({maxLength:500}))}),
     executionMode:"sequential",
     replay:"unsafe",
