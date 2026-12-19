@@ -27,6 +27,7 @@ async function body(req: Request): Promise<Record<string, unknown>> {
   }
 }
 
+export { searchSites } from "./browser-search.js";
 export { browserActions, type BrowserAction, type BrowserPage, type BrowserReview } from "./automation.js";
 export type { AgentCoreBrowserService } from "./agentcore-browser.js";
 

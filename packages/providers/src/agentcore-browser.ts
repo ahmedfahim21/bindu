@@ -1,4 +1,4 @@
-import { operate, withAgentBrowser, type BrowserRequest } from "./automation.js";
+import { operate, searchImage, withAgentBrowser, type BrowserRequest } from "./automation.js";
 import { randomUUID } from "node:crypto";
 import {
   BedrockAgentCoreClient, GetBrowserSessionCommand, SaveBrowserSessionProfileCommand,
@@ -9,7 +9,7 @@ import {
 } from "@aws-sdk/client-bedrock-agentcore-control";
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Browser } from "bedrock-agentcore/browser";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import type { Artifact, BrowserSession } from "@bindu/contracts";
 import { FixtureStore, key, ProviderError } from "./store.js";
 
@@ -224,11 +224,22 @@ export class AgentCoreBrowserService {
       if (record.session.runId !== runId) throw new ProviderError(404, "Browser run not found");
       if (record.session.status === "taken-over") return { handoff: true } as const;
       const connection = await this.signer(record.awsId).generateWebSocketUrl();
-      return withAgentBrowser(connection, invoke => operate(invoke, id, request));
+      const result = await withAgentBrowser(connection, invoke => operate(invoke, id, request));
+      if ("text" in result && result.page?.searchUrl && request.visual && request.active()) {
+        const expected = result.page.searchUrl;
+        // A failed supplementary image must never cause a successful click to be retried.
+        const image = await this.withPage(record, page => searchImage(page,expected)).catch(()=>undefined);
+        if (image && request.active()) result.image = image;
+      }
+      return result;
     });
   }
 
-  private async capture(record: StoredSession) {
+  private capture(record: StoredSession) {
+    return this.withPage(record, page => page.screenshot({ timeout: 5000 }));
+  }
+
+  private async withPage<T>(record: StoredSession, use: (page: Page) => Promise<T>) {
     if (record.session.status !== "automating") throw new ProviderError(409, "Automation paused during takeover");
     const { url, headers } = await this.signer(record.awsId).generateWebSocketUrl();
     const browser = await chromium.connectOverCDP(url, { headers, timeout: 8000 }).catch(() => {
@@ -239,7 +250,7 @@ export class AgentCoreBrowserService {
       const context = browser.contexts()[0];
       const page = context?.pages().at(-1);
       if (!page) throw new ProviderError(409, "The browser has no open tab");
-      return await page.screenshot({ timeout: 5000 });
+      return await use(page);
     } finally { await browser.close().catch(() => {}); }
   }
 

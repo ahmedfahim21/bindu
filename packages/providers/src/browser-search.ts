@@ -8,7 +8,7 @@ export function requestedUrls(prompt: string) {
 
 /** Never source an automatic query from page content, a URL or part of a longer word. */
 export function requestedTerm(prompt: string, term: string) {
-  if (sensitive.test(prompt) || !/^\p{L}[\p{L}\p{N} -]{1,79}$/u.test(term) || term.trim() !== term) return false;
+  if (sensitive.test(prompt) || !/^(?:\p{L}[\p{L}\p{N} -]{1,79}|\d{1,4}\p{L}[\p{L}\p{N}-]{0,19})$/u.test(term) || term.trim() !== term) return false;
   const words = prompt.replace(/https?:\/\/\S+/gi, "");
   return new RegExp("(?<![\\p{L}\\p{N}@._-])" + term + "(?![\\p{L}\\p{N}@_-]|\\.\\w)", "iu").test(words);
 }
@@ -109,4 +109,14 @@ export function requestedFilter(prompt: string, label: string) {
   const rating = /^([1-5])\s*(?:★|stars?)\s*(?:&|and|or)?\s*(?:above|up|higher|\+)?$/i.exec(value);
   if (rating) return new RegExp("\\b" + rating[1] + "[- ]*(?:stars?\\b|★)","i").test(prompt);
   return requestedTerm(prompt, value);
+}
+
+/** Batch requests can only search a short list of explicit public homepages.
+ * Each site still goes through the normal search route and DNS checks. */
+export function searchSites(prompt: string, text?: string) {
+  if (!text || !requestedTerm(prompt,text) || !/\b(?:all|each|every|both|across)\s+(?:(?:the|of|these|following|provided|two|three|four|five|[2-5])\s+){0,4}(?:stores?|shops?|sites?|websites?|homepages?|urls?)\b/i.test(prompt)) return [];
+  const sites = requestedUrls(prompt);
+  if (sites.length < 2 || sites.length > 5 || sites.some(site=>site.href !== site.origin+"/")) return [];
+  const urls = [...new Set(sites.map(site=>site.href))];
+  return urls.length === sites.length ? urls : [];
 }

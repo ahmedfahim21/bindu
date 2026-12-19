@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import ipaddr from "ipaddr.js";
+import type { Page } from "playwright";
 import { key, ProviderError } from "./store.js";
 import { discoveredSearch, filterMetadata, requestedFilter, requestedTerm, requestedUrls, searchMetadata, sensitive } from "./browser-search.js";
 
@@ -46,14 +47,15 @@ export async function withAgentBrowser<T>(connection: {url: string; headers: Rec
 export const browserActions = ["open", "search", "snapshot", "click", "fill", "enter", "scroll", "screenshot", "handoff"] as const;
 export type BrowserAction = { action: typeof browserActions[number]; url?: string; ref?: string; text?: string };
 export type BrowserReview = { stamp: string; summary: string; preview: string };
-export type BrowserPage = { digest: string; controls: Record<string, string> };
-export type BrowserObservation = { text: string; page?: BrowserPage };
+export type BrowserPage = { digest: string; searchUrl?: string; controls: Record<string, string> };
+export type BrowserObservation = { text: string; page?: BrowserPage; image?: string };
 export type BrowserRequest = {
   command: BrowserAction;
   prompt: string;
   page?: BrowserPage;
   permit?: string;
   active: () => boolean;
+  visual?: boolean;
 };
 
 function reject(message: string): never {
@@ -257,7 +259,7 @@ async function inspect(invoke: Invoke, prompt: string) {
   const data = JSON.parse(await invoke("snapshot", "--json")).data as Snapshot;
   if ((await invoke("get", "url")).trim() !== url.href) reject("Page changed. Take a fresh snapshot.");
   const { controls, headings, results, filters } = viewControls(url, data, prompt);
-  const page = { digest:key(JSON.stringify([url.href, data.snapshot, data.refs])), controls };
+  const page: BrowserPage = { digest:key(JSON.stringify([url.href, data.snapshot, data.refs])), controls };
   const text = JSON.stringify({ origin: url.origin, untrustedPage: pageText(data.snapshot, results ? prompt : undefined) });
   return { page, text, data, url, headings, results, filters };
 }
@@ -283,6 +285,31 @@ async function routineFilter(invoke: Invoke, selector: string, role: string) {
   }
 }
 
+/** A model image is separate from a user screenshot. Restrict it to the
+ * verified public search URL, mask editable content, and fail closed on redirects. */
+export async function searchImage(page: Page, expected: string) {
+  const initial = page.url();
+  if (key(initial) !== expected || !/^https:/.test(initial)) return;
+  const privateFields = page.locator('input[type=password],input[autocomplete^="cc-"],input[autocomplete="one-time-code"],[role=dialog],dialog[open]');
+  if (await privateFields.count()) return;
+  const bytes = await page.screenshot({
+    type:"jpeg", quality:60, timeout:4000, scale:"css",
+    mask:[page.locator('input,textarea,select,[contenteditable],[role=textbox],[role=combobox],iframe,object,embed,canvas,video')],
+  });
+  if (bytes.length <= 240_000 && !await privateFields.count() && page.url() === initial) return bytes.toString("base64");
+}
+
+/** Only resolve an omitted site to a single user-supplied URL. Never use a
+ * page-provided link as a search destination. */
+async function searchSite(invoke: Invoke, request: BrowserRequest) {
+  if (request.command.url) return destinationUrl(request.command.url);
+  const sites = requestedUrls(request.prompt);
+  const current = request.page && URL.parse((await invoke("get","url")).trim());
+  const matches = current ? sites.filter(site => current.origin === site.origin) : sites;
+  if (matches.length !== 1) reject("Specify the exact HTTPS website from the request as url for search.");
+  return destinationUrl(matches[0].href);
+}
+
 /** Approval binds the run's exact action to a fresh observation of the same session. */
 export async function operate(invoke: Invoke, session: string, request: BrowserRequest): Promise<BrowserObservation | BrowserReview> {
   const { command, prompt, permit, active } = request;
@@ -294,8 +321,10 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
     if (stamp !== permit) reject("Approval expired because the page changed. No action taken.");
   }
   let args: string[];
+  let searchUrl: string | undefined;
+  if (!permit && (action === "scroll" || action === "snapshot" || action === "click")) searchUrl = request.page?.searchUrl;
   if (action === "search") {
-    const site = destinationUrl(command.url ?? "");
+    const site = await searchSite(invoke,request);
     if (permit || !text || !requestedTerm(prompt, text) || !browsingUrl(site) ||
         !requestedUrls(prompt).some(token => token.href === site.href)) {
       reject("Use a website and literal search terms supplied by the user.");
@@ -315,6 +344,7 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
       return {page, text:"No verified search route. Use the visible search controls. " + snapshot};
     }
     await publicPage(route.href);
+    searchUrl = key(route.href);
     args = ["open", route.href];
   } else if (action === "open") {
     const url = destinationUrl(command.url ?? "");
@@ -329,7 +359,9 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
     args = ["scroll", "down", "600"];
   } else {
     const { page, data, url, text: snapshot, headings, results, filters } = await inspect(invoke, prompt);
-    if (action === "snapshot") return { page, text: snapshot };
+    if (action === "snapshot") return {
+      page:{...page, searchUrl:searchUrl === key(url.href) ? searchUrl : undefined}, text:snapshot,
+    };
     if (!ref || !/^@?e[0-9]{1,6}$/.test(ref)) reject("Use a reference from the latest snapshot.");
     let id = ref.replace(/^@/, "");
     const stale = page.digest !== request.page?.digest;
@@ -409,6 +441,7 @@ export async function operate(invoke: Invoke, session: string, request: BrowserR
   if (action === "fill" && (await invoke("get", "value", args[1])).trimEnd() !== text) {
     throw new Error("The field did not retain the requested text.");
   }
-  const { page, text: snapshot } = await inspect(invoke, prompt);
+  const { page, text: snapshot, url } = await inspect(invoke, prompt);
+  if (searchUrl === key(url.href)) page.searchUrl = searchUrl;
   return { page, text: action === "fill" ? "Field value verified. " + snapshot : snapshot };
 }

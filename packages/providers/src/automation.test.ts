@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import dns from "node:dns/promises";
 import { chromium } from "playwright";
-import { discoveredSearch, filterMetadata, searchMetadata } from "./browser-search.js";
-import { operate, pageText, publicPage, type BrowserAction } from "./automation.js";
+import { discoveredSearch, filterMetadata, searchMetadata, searchSites, requestedTerm } from "./browser-search.js";
+import { key } from "./store.js";
+import { operate, pageText, publicPage, searchImage, type BrowserAction } from "./automation.js";
 
 test("navigation blocks private addresses, credentials and special protocols", async t => {
   t.mock.method(dns, "lookup", async () => [{address:"8.8.8.8"}, {address:"::ffff:127.0.0.1"}]);
@@ -371,4 +372,61 @@ test("large result trees keep requested and selected filters and omit unrelated 
   assert.match(text,/Item \$40/);
   assert.doesNotMatch(text,/Other|Extra/);
   assert.ok(text.length<=12000);
+});
+
+test("search uses only explicit sites and literal model identifiers", async t => {
+  t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8"}]);
+  const first = "https://one.example.org/";
+  const second = "https://two.example.org/";
+  const prompt = "Check both shops "+first+" "+second+" for processor 7600X.";
+  assert.deepEqual(searchSites(prompt,"7600X"),[first,second]);
+  for (const text of ["7600","600X","7600X extra","7600X&send","two"]) assert.deepEqual(searchSites(prompt,text),[]);
+  for (const unsafe of [prompt.replace("both","these"),prompt+" password",prompt+ " "+first,
+    prompt.replace(second,second+"profile"),prompt.replace(first,"https://alice@one.example.org/")]) {
+    assert.deepEqual(searchSites(unsafe,"7600X"),[]);
+  }
+  assert.equal(requestedTerm("Look up 123456","123456"),false);
+  const command = {action:"search",text:"7600X"} as const;
+  const base = {command,prompt,active:()=>true};
+  let current = first+"search?q=old";
+  const opened:string[]=[];
+  const invoke = async (...args:string[]) => {
+    if (args[1]==="url") return current;
+    if (args[0]==="eval") return JSON.stringify({data:{result:[{action:"/search",field:"q"}]}});
+    if (args[0]==="snapshot") return JSON.stringify({data:{snapshot:"results"}});
+    assert.equal(args[0],"open");
+    current=args[1];
+    opened.push(current);
+    return "";
+  };
+  await assert.rejects(operate(invoke,"s",base),/exact HTTPS website/);
+  const result = await operate(invoke,"s",{...base,page:{digest:"d",controls:{}}});
+  assert.ok("page" in result && result.page?.searchUrl === key(first+"search?q=7600X"));
+  current=second+"account";
+  const changed=await operate(invoke,"s",{...base,page:result.page,command:{action:"snapshot"}});
+  assert.ok("page" in changed && !changed.page?.searchUrl);
+  assert.deepEqual(opened,[first,first+"search?q=7600X"]);
+});
+
+test("model images mask fields and frames and reject private or changed pages",async()=>{
+  const browser=await chromium.launch({executablePath:process.env.BINDU_CHROMIUM_PATH});
+  try {
+    const page=await browser.newPage();
+    const url="https://catalog.example.org/search?q=hat";
+    await page.route("**/*",route=>route.fulfill({contentType:"text/html",body:
+      '<p>Hat</p><input value="first"><iframe srcdoc="first"></iframe><div contenteditable>first</div>'}));
+    await page.goto(url);
+    const image=await searchImage(page,key(url));
+    assert.ok(image && image.startsWith("/9j/"));
+    await page.locator("input").fill("second");
+    await page.locator("[contenteditable]").fill("second");
+    await page.locator("iframe").evaluate(frame=>frame.setAttribute("srcdoc","second"));
+    await page.locator("body").click({position:{x:1,y:1}});
+    assert.equal(await searchImage(page,key(url)),image);
+    assert.equal(await searchImage(page,key(url+"2")),undefined);
+    for (const html of ['<input type="password">','<input autocomplete="one-time-code">','<input autocomplete="cc-number">','<div role="dialog"></div>']) {
+      await page.setContent(html);
+      assert.equal(await searchImage(page,key(url)),undefined);
+    }
+  } finally { await browser.close(); }
 });

@@ -99,3 +99,20 @@ test("view controls can be used again after making progress",async()=>{
   const hooks = browserHooks({automate} as unknown as AgentCoreBrowserService,"owner",state,run,async()=>{});
   for (let n=0;n<5;n++) expect(await hooks.step({action:"click",ref:"e1"})).toBe("next");
 });
+
+test("browser images stop after four observations and after human control",async()=>{
+  const {state,run,session}=pending();
+  state.browsing![run.id]={session,signals:{}};
+  setStatus(state,run,"running");
+  const automate=vi.fn().mockResolvedValue({text:"result",image:"temporary",page:{digest:"new",controls:{}}});
+  const hooks=browserHooks({automate} as unknown as AgentCoreBrowserService,"owner",state,run,async()=>{});
+  for (let n=0;n<4;n++) expect(await hooks.step({action:"snapshot"})).toEqual({text:"result",image:"temporary"});
+  expect(await hooks.step({action:"snapshot"})).toBe("result");
+  expect(automate.mock.calls.at(-1)?.[3].visual).toBe(false);
+  expect(JSON.stringify(state.browsing)).not.toContain("temporary");
+  state.browsing![run.id].images=0;
+  browserChanged(state,run,{...session,status:"taken-over"});
+  browserChanged(state,run,session);
+  expect(await hooks.step({action:"snapshot"})).toBe("result");
+  expect(automate.mock.calls.at(-1)?.[3].visual).toBe(false);
+});
