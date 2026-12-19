@@ -1136,6 +1136,11 @@ test("browse product icons, filter apps and inspect connected accounts", async (
   await panel.getByRole("searchbox").fill("slack");
   await expect(panel.getByText("Gmail")).toHaveCount(0);
   await expect(panel.getByRole("button",{name:"Connect Slack"})).toBeEnabled();
+  await panel.getByRole("searchbox").fill("missing-app");
+  await expect(panel.getByRole("status")).toHaveText("No matching apps.");
+  await expect(panel.locator('[data-shape="magnifier"]')).toBeVisible();
+  await panel.getByRole("searchbox").clear();
+  await expect(panel.getByRole("button",{name:"Connect Slack"})).toBeVisible();
 });
 
 test("a chat card opens OAuth for the missing app and continues when both are connected", async ({page,context}) => {

@@ -8,7 +8,8 @@ import { useWebHaptics } from "web-haptics/react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { type ApiClient, message } from "@/lib/api";
 import { Button } from "./ui/button";
-
+import { AppSparkle, BotPortrait, PenUnderline } from "./bindu-art";
+import { BotAvatar } from "./bot-avatar";
 import { AppIcon, AppRow, useConnections } from "./app-connections";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
@@ -100,18 +101,20 @@ function AppList({ api, onClose }: Props & { onClose: () => void }) {
     <header className="min-w-0 px-5 pt-3 md:px-9 md:pt-6">
       <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-muted-foreground/35 md:hidden" />
       <div className="flex items-center gap-1 sm:gap-2">
-        <DialogTitle className="whitespace-nowrap text-base min-[360px]:text-lg md:text-xl">Connect apps</DialogTitle>
+        <DialogTitle className="whitespace-nowrap text-base min-[360px]:text-lg md:text-xl">
+          Connect <PenUnderline>apps</PenUnderline>
+        </DialogTitle>
         <Button variant="ghost" className="ml-auto gap-1 rounded-full px-1 text-xs text-muted-foreground min-[360px]:px-2 min-[360px]:text-sm" aria-pressed={filter === "Connected"}
           onClick={() => select(filter === "Connected" ? "All" : "Connected")}>
-          <span className="mr-2 hidden -space-x-1.5 sm:flex">{connected.slice(0,4).map(app => <AppIcon key={app.slug} app={app} small/>)}</span>
+          <span className="mr-2 hidden -space-x-1.5 sm:flex [&>span:nth-child(odd)]:-rotate-6 [&>span:nth-child(even)]:rotate-3">{connected.slice(0,4).map(app => <AppIcon key={app.slug} app={app} small/>)}</span>
           {connected.length} connected <ChevronRight/>
         </Button>
         <DialogClose asChild><Button aria-label="Close connections" size="icon-lg" variant="ghost" className="rounded-full"><XIcon className="size-5"/></Button></DialogClose>
       </div>
       <DialogDescription className="sr-only">All your bots can use apps connected to your account.</DialogDescription>
-      <label className="mt-5 flex h-11 items-center gap-2.5 rounded-full border border-foreground/15 bg-foreground/[0.045] px-4 text-muted-foreground focus-within:ring-2 focus-within:ring-ring/40">
+      <label className="mt-5 flex h-11 items-center gap-2.5 rounded-full border border-foreground/15 bg-foreground/[0.045] px-4 text-muted-foreground focus-within:outline-2 focus-within:outline-ring">
         <Search className="size-4 shrink-0"/>
-        <input type="search" aria-label="Search apps" placeholder="Search apps" className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
+        <input data-slot="app-search" type="search" aria-label="Search apps" placeholder="Search apps" className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
           value={search} onChange={event => {setSearch(event.target.value); list.current?.scrollTo(0,0);}}/>
       </label>
       <div className="flex gap-2 overflow-x-auto pt-3 pb-2 [scrollbar-width:none]">
@@ -127,13 +130,17 @@ function AppList({ api, onClose }: Props & { onClose: () => void }) {
       {(error || connections.error) && <div role="alert" className="flex items-center gap-3 text-destructive">{error || connections.error}
         <Button variant="outline" onClick={() => {setError(undefined); setAttempt(value => value+1); void connections.refresh();}}>Retry</Button></div>}
       {!apps && !error && <p role="status">Loading apps…</p>}
-      {apps && !sections.some(([,items]) => items.length > 0) && <p className="text-muted-foreground">{filter === "Connected" && !search ? "No apps connected yet." : "No matching apps."}</p>}
+      {apps && !connections.error && !error && !sections.some(([,items]) => items.length > 0) &&
+        <div className="flex flex-col items-center pt-6 text-muted-foreground">
+          <BotPortrait><BotAvatar avatar={{shape:"magnifier", color:"#14b3a5"}} size={74} still/></BotPortrait>
+          <p role="status">{filter === "Connected" && !search.trim() ? "No apps connected yet." : "No matching apps."}</p>
+        </div>}
       {sections.map(([name,items]) => {
         if (!items.length) return null;
         const limited = filter === "All" && !search.trim() && items.length > 6;
         return <section key={name}>
           <div className="mb-5 flex items-center justify-between">
-            <h2 className="text-base font-medium">{name}</h2>
+            <h2 className="flex items-center gap-2 text-base font-medium">{name}{name === "Popular apps" && <AppSparkle/>}</h2>
             {limited && <button className="text-muted-foreground hover:text-foreground" onClick={() => select(name)}>View all</button>}
           </div>
           <div className="grid grid-cols-1 gap-x-10 gap-y-6 md:grid-cols-2">

@@ -3,9 +3,10 @@
 /** Shared account controls for the app directory and durable chat cards. */
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Inbox, LoaderCircle, RefreshCw } from "lucide-react";
+import { Inbox, LoaderCircle, RefreshCw } from "lucide-react";
 import type { Connection, ManagedApp, QuestionAnswer, UserQuestion } from "@bindu/contracts";
 import { type ApiClient, message, post } from "@/lib/api";
+import { AppSparkle } from "./bindu-art";
 import { Button } from "./ui/button";
 
 const bundled = new Map([
@@ -80,6 +81,14 @@ export function useConnections(api: ApiClient, enabled = true, filter = "") {
   return {rows, error, busy, change, refresh};
 }
 
+/** Draw the check once as a connection is confirmed. */
+function ConnectedMark() {
+  return <svg aria-hidden viewBox="0 0 22 19" className="size-5 shrink-0 text-teal-700 dark:text-teal-300" fill="none">
+    <path d="M2 10q3 1 6 6Q13 7 20 2" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+      pathLength="1" strokeDasharray="1" className="motion-safe:animate-[draw-check_320ms_ease-out]"/>
+  </svg>;
+}
+
 export function AppRow({app, state, chat = false}: {app: ManagedApp; state: ReturnType<typeof useConnections>; chat?: boolean}) {
   const row = state.rows?.find(item => item.app === app.slug);
   const url = authorization(row?.connectLink);
@@ -91,7 +100,7 @@ export function AppRow({app, state, chat = false}: {app: ManagedApp; state: Retu
       <h3 className="truncate text-[15px] font-medium">{app.name}{connected && app.slug === "fixture-inbox" && " · connected"}</h3>
       {!chat && <p title={app.description} className="truncate text-sm text-muted-foreground">{bundled.get(app.slug) ?? app.description}</p>}
     </div>
-    {connected ? chat ? <span className="flex items-center gap-1 text-muted-foreground"><Check className="size-4"/>Connected</span> :
+    {connected ? chat ? <span className="flex items-center gap-1 text-muted-foreground"><ConnectedMark/>Connected</span> :
       <Button disabled={!!state.busy} variant="outline" className="h-10 rounded-full px-4" aria-label={`Disconnect ${label}`} onClick={() => void state.change(app, row)}>Disconnect</Button>
       : row?.status === "pending" && url ? <div className="flex items-center gap-1">
         <Button variant="secondary" className="h-10 rounded-full bg-foreground/[0.065] px-4 hover:bg-foreground/10" asChild>
@@ -129,14 +138,19 @@ export function AppQuestion({api, item, answer, active, submit}: {
     return () => clearTimeout(resume);
   }, [ready, error, send]);
   return <section className="w-full max-w-md space-y-3 rounded-2xl border bg-card p-4 text-sm">
-    <h3 className="font-medium">{item.action ? "Approve this change?" : waiting ? item.question : "App connection"}</h3>
+    <h3 className="flex items-center gap-2 font-medium">
+      {item.action ? "Approve this change?" : waiting ? item.question : "App connection"}
+      {waiting && !item.action && <AppSparkle/>}
+    </h3>
     {apps.map(app => waiting && !item.action ? <AppRow key={app.slug} app={app} state={state} chat/> :
       <div key={app.slug} className="flex items-center gap-2"><AppIcon app={app} small/>{app.name}{item.action && " · " + item.question}</div>)}
     {item.action && <pre className="max-h-52 overflow-auto rounded-lg bg-muted p-3 text-xs whitespace-pre-wrap wrap-anywhere">{item.action.preview}</pre>}
     {waiting ? <div className="flex gap-2">
       {item.options.filter(choice => choice !== "Connected" || (ready && error)).map(choice =>
         <Button key={choice} variant={choice === "Approve" ? "default" : "outline"} disabled={sending} onClick={() => void send(choice)}>{choice === "Connected" ? "Continue" : choice}</Button>)}
-    </div> : <p className="text-muted-foreground">{answer?.choices[0] ?? "Inactive"}</p>}
+    </div> : <p className="flex items-center gap-1 text-muted-foreground">
+      {answer?.choices[0] === "Connected" && <ConnectedMark/>}{answer?.choices[0] ?? "Inactive"}
+    </p>}
     {waiting && (error || state.error) && <p role="alert" className="text-destructive">{error || state.error}</p>}
   </section>;
 }

@@ -9,7 +9,7 @@ import type { Bot } from "@/lib/contracts";
 import type { Account, ClientAuth } from "@/lib/supabase/gate";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { signOut } from "@/app/auth/actions";
-import { EmptyInboxArt, Landscape } from "./bindu-art";
+import { EmptyInboxArt, Landscape, PenUnderline } from "./bindu-art";
 import { AvatarPicker, BotAvatar, suggestedAvatar } from "./bot-avatar";
 import { defaultAvatar, type BotAvatar as ChosenAvatar } from "@bindu/contracts/avatar";
 import { ContextMenu } from "radix-ui";
@@ -273,7 +273,7 @@ function BotForm({ existing, botCount, onSave, onClose }: { existing?: Bot; botC
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
     <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto rounded-3xl sm:max-w-lg sm:p-6">
-      <DialogHeader><DialogTitle>{existing ? "Bot settings" : "New bot"}</DialogTitle><DialogDescription>Choose an avatar, name and optional instructions.</DialogDescription></DialogHeader>
+      <DialogHeader className="gap-3"><DialogTitle>{existing ? <>Bot <PenUnderline>settings</PenUnderline></> : <>New <PenUnderline>bot</PenUnderline></>}</DialogTitle><DialogDescription>Choose an avatar, name and optional instructions.</DialogDescription></DialogHeader>
       <form className="grid min-w-0 grid-cols-1 gap-2" onSubmit={submit}>
         <AvatarPicker avatar={avatar} onChange={setAvatar} disabled={busy} previewSize={96} />
         <label htmlFor="bot-name" className="font-medium">Name</label><Input id="bot-name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={80} />

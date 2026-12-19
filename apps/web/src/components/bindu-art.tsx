@@ -1,7 +1,26 @@
 "use client";
 
-/** Small illustrations shared by the sign-in screen and the bot inbox. */
+/** Illustrations and pen marks shared across Bindu. */
 import { useRef, type ReactNode } from "react";
+
+/** Keep the pen stroke aligned with the word at every heading size. */
+export function PenUnderline({ children }: { children: string }) {
+  return <span className="relative inline-block">{children}
+    <svg aria-hidden viewBox="0 0 56 9" preserveAspectRatio="none"
+      className="pointer-events-none absolute -bottom-[0.42em] -left-1 h-[0.45em] w-[calc(100%+0.5rem)] fill-(--print)">
+      <path d="M1 5Q22-1 53 2q4 .5 1 2Q29 3 2 7Q0 7 1 5M17 8Q34 4 49 6Q29 7 17 8"/>
+    </svg>
+  </span>;
+}
+
+/** Small pen marks for the Apps directory and its matching chat cards. */
+export function AppSparkle() {
+  return <svg aria-hidden viewBox="0 0 28 24" className="inline-block h-[1.35em] w-auto align-middle" fill="none"
+    stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
+    <path fill="var(--sun)" d="M9 3q2 7 9 8-6 2-7 10-2-7-9-8 7-3 7-10Z"/>
+    <path d="m22 2 .5 6M19 5.5l6-1m-4 11 3 2"/>
+  </svg>;
+}
 
 /** The folded plane is drawn around its center so it can bank along the dashed line. */
 function Plane() {

@@ -213,6 +213,11 @@
 }
 .bot-title:hover { background: var(--bubble); }
 
+@keyframes draw-check {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
 @keyframes show-apps {
   from { transform: translateY(100%); }
 }
