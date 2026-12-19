@@ -69,6 +69,13 @@ recording and screenshot as test evidence.
 BINDU_AGENTCORE_SMOKE=1 pnpm --filter @bindu/providers exec tsx src/agentcore-live.smoke.ts
 ```
 
+The smoke uses the pinned `agent-browser` development dependency to attach
+to Bindu's existing session over signed CDP. It reads the public Bindu
+homepage, fills and clicks a synthetic form by accessibility reference, then
+checks that a fresh connection sees the same page after takeover and hand-back.
+No form data is submitted. The smoke checks the Live View grant and profile
+restore without a model call or interactive sign-in.
+
 Verify interactive DCV input and owner playback through the deployed app as
 part of live acceptance.
 
