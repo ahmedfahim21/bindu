@@ -1,3 +1,4 @@
+import { operate, searchImage, withAgentBrowser, type BrowserRequest } from "./automation.js";
 import { randomUUID } from "node:crypto";
 import {
   BedrockAgentCoreClient, GetBrowserSessionCommand, SaveBrowserSessionProfileCommand,
@@ -8,13 +9,13 @@ import {
 } from "@aws-sdk/client-bedrock-agentcore-control";
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Browser } from "bedrock-agentcore/browser";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import type { Artifact, BrowserSession } from "@bindu/contracts";
 import { FixtureStore, key, ProviderError } from "./store.js";
 
 type Lease = { id: string; runId: string; until: number; awsId?: string };
 type Profile = { id: string; saved: boolean };
-type OwnerState = { lease?: Lease; profile?: Profile };
+type OwnerState = { lease?: Lease; profile?: Profile; profileToken?: string };
 type StoredSession = { ownerId: string; awsId: string; session: BrowserSession; replay?: Artifact };
 type StoredArtifact = { ownerId: string; artifact: Artifact } & ({ key: string } | { awsId: string });
 
@@ -173,10 +174,16 @@ export class AgentCoreBrowserService {
     const state = await this.readOwner(record.ownerId);
     let profile = state.profile;
     if (!profile) {
-      const ownerHash = key(record.ownerId);
+      // A fresh store must not replay a create token for a previously deleted profile.
+      // Persist before calling AWS so an interrupted creation still resolves to the same profile.
+      if (!state.profileToken) {
+        state.profileToken = randomUUID();
+        await this.writeOwner(record.ownerId, state);
+      }
+      const ownerHash = key(record.ownerId + "/" + state.profileToken);
       const { profileId } = await this.control.send(new CreateBrowserProfileCommand({
         name: `bindu_${ownerHash.slice(0, 32)}`,
-        clientToken: ownerHash,
+        clientToken: state.profileToken,
       }));
       if (!profileId) throw new ProviderError(503, "Browser profile could not be created");
       profile = { id: profileId, saved: false };
@@ -211,7 +218,28 @@ export class AgentCoreBrowserService {
     });
   }
 
-  private async capture(record: StoredSession) {
+  /** Share the same owner queue as takeover, screenshots and profile saves. */
+  automate(ownerId: string, runId: string, id: string, request: BrowserRequest) {
+    return this.withActive(ownerId, id, async record => {
+      if (record.session.runId !== runId) throw new ProviderError(404, "Browser run not found");
+      if (record.session.status === "taken-over") return { handoff: true } as const;
+      const connection = await this.signer(record.awsId).generateWebSocketUrl();
+      const result = await withAgentBrowser(connection, invoke => operate(invoke, id, request));
+      if ("text" in result && result.page?.searchUrl && request.visual && request.active()) {
+        const expected = result.page.searchUrl;
+        // A failed supplementary image must never cause a successful click to be retried.
+        const image = await this.withPage(record, page => searchImage(page,expected)).catch(()=>undefined);
+        if (image && request.active()) result.image = image;
+      }
+      return result;
+    });
+  }
+
+  private capture(record: StoredSession) {
+    return this.withPage(record, page => page.screenshot({ timeout: 5000 }));
+  }
+
+  private async withPage<T>(record: StoredSession, use: (page: Page) => Promise<T>) {
     if (record.session.status !== "automating") throw new ProviderError(409, "Automation paused during takeover");
     const { url, headers } = await this.signer(record.awsId).generateWebSocketUrl();
     const browser = await chromium.connectOverCDP(url, { headers, timeout: 8000 }).catch(() => {
@@ -222,7 +250,7 @@ export class AgentCoreBrowserService {
       const context = browser.contexts()[0];
       const page = context?.pages().at(-1);
       if (!page) throw new ProviderError(409, "The browser has no open tab");
-      return await page.screenshot({ timeout: 5000 });
+      return await use(page);
     } finally { await browser.close().catch(() => {}); }
   }
 

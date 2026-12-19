@@ -15,7 +15,7 @@ const tavilySource = z.object({
 });
 
 /** Search the public web and give the model only bounded, citable source data. */
-export function webSearchExtension(apiKey: string) {
+export function webSearchExtension(apiKey: string, enabled = () => true) {
   return defineExtension({
     name: "bindu-web-search",
     tools: [defineTool({
@@ -25,6 +25,7 @@ export function webSearchExtension(apiKey: string) {
       // A restart before Pi commits the result can repeat this read and incur another Tavily credit.
       replay: "safe",
       async execute({ query }, _api, context) {
+        if (!enabled()) throw new Error("Search is disabled after opening a browser in this run.");
         const trimmedQuery = query.trim();
         if (!trimmedQuery) throw new Error("Web search requires a non-empty query.");
 

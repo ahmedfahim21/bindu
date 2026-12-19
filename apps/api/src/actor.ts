@@ -1,3 +1,4 @@
+import { browserChanged, browserHooks, decideBrowser, finishBrowser, parkBrowser } from "./browser.js";
 import { armPush, deliverPush, deviceFor, newPushState, removeDevice, subscribe, type subscriptionInput } from "./push.js";
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
@@ -12,7 +13,7 @@ import { createSchedule, updateSchedule, deleteSchedule, listSchedules, reconcil
 import type { z } from "zod";
 import { hasAllowance, usageMeter, usageSnapshot, limitMessage, settleUsage, type UsageBuffer } from "./usage.js";
 import { runPiTurn, recoverUsage } from "./pi.js";
-import { configuredConnections } from "@bindu/providers";
+import { configuredBrowser, configuredConnections } from "@bindu/providers";
 
 const configuredEngine = () => process.env.BINDU_MODEL_PROVIDER === "sarvam" ? "sarvam" : "fixture";
 type ScheduleInput = z.infer<typeof scheduleInput>;
@@ -71,6 +72,12 @@ export const owner = actor({
     }
     for (const run of c.state.runs) {
       if (run.status !== "running") continue;
+      if (c.state.browsing?.[run.id]?.executing) {
+        emit(c.state,run.id,{type:"error", message:"Browser action interrupted. Check the website before trying again."});
+        await finishBrowser(c.state,run,c.key[0],configuredBrowser());
+        setStatus(c.state,run,"interrupted");
+        continue;
+      }
       const replayable = c.state.botEngines[run.botId] === "sarvam" && configuredEngine() === "sarvam" && !run.prompt.startsWith("/schedule ");
       const status = replayable ? "queued" : "interrupted";
       setStatus(c.state, run, status);
@@ -161,16 +168,29 @@ export const owner = actor({
     },
     recordProviderEvent: async (c, event: { type: "browser"; session: BrowserSession } | { type: "artifact"; artifact: Artifact }) => {
       const id = event.type === "browser" ? event.session.runId : event.artifact.runId;
-      if (!c.state.runs.some((run) => run.id === id)) return false;
+      const run = c.state.runs.find(item => item.id === id);
+      if (!run) return false;
       emit(c.state, id, event);
+      if (event.type === "browser" && browserChanged(c.state,run,event.session)) await c.schedule.after(10,"pump");
       await c.saveState({ immediate: true });
       return true;
     },
     events: (c, botId: string, runId: string, cursor: number) => readEvents(c.state, botId, runId, cursor),
+    expireBrowser: async (c, runId: string, task: string) => {
+      const run = c.state.runs.find(item => item.id === runId);
+      const pending = c.state.browsing?.[runId]?.waiting;
+      if (!run || run.status !== "waiting" || pending?.task !== task) return;
+      emit(c.state,runId,{type:"error",message:"Browser confirmation timed out. Request a new run."});
+      setStatus(c.state,run,"interrupted");
+      await finishBrowser(c.state,run,c.key[0],configuredBrowser());
+      await armPush(c);
+      await c.schedule.after(10,"pump");
+    },
     cancel: async (c, botId: string, runId: string) => {
       const run = c.state.runs.find((item) => item.botId === botId && item.id === runId);
       if (!run || terminal(run.status) || c.vars.decidingRuns[runId]) return null;
       setStatus(c.state, run, "cancelled");
+      if (!c.vars.activeBots[botId]) await finishBrowser(c.state,run,c.key[0],configuredBrowser());
       c.log.info({msg:"Run ended",runId:run.id,status:"cancelled"});
       await c.schedule.after(10, "pump");
       return run;
@@ -199,6 +219,14 @@ export const owner = actor({
     decide: async (c, botId: string, runId: string, id: string, approved: boolean) => {
       const run = c.state.runs.find(item => item.id === runId && item.botId === botId);
       if (!run || run.status !== "waiting" || c.vars.decidingRuns[runId]) return null;
+      const waiting = c.state.browsing?.[runId]?.waiting;
+      if (waiting) {
+        const decision = decideBrowser(c.state,run,id,approved);
+        if (!decision) return null;
+        await c.saveState({immediate:true});
+        await c.schedule.after(10,"pump");
+        return decision;
+      }
       if (c.state.gmailApprovalIds?.[id]) {
         const pending = c.state.approvals.find(item => item.id === id && item.runId === runId && item.status === "pending");
         const gmail = configuredConnections();
@@ -303,7 +331,9 @@ export const owner = actor({
             setStatus(c.state, run, "failed");
             return;
           }
+          const service = configuredBrowser();
           const outcome = await runPiTurn({
+            browser: service && browserHooks(service,ownerId,c.state,run,()=>c.saveState({immediate:true})),
             meter, answers, ownerId, db:c.db, bot:{...bot}, run:{...run},
             base:c.state.baseByRun[run.id],
             emitted:c.state.events.filter(event=>event.runId===run.id&&event.type==="text").map(event=>event.type==="text"?event.text:"").join(""),
@@ -327,12 +357,26 @@ export const owner = actor({
             apps: apps?.catalog ? apps : undefined,
           });
           if(run.status!=="running")return;
+          if (typeof outcome === "object" && "task" in outcome) {
+            parkBrowser(c.state,run,outcome);
+            await c.schedule.after(300_000,"expireBrowser",run.id,outcome.task);
+            return;
+          }
           if (typeof outcome === "object") {
             emit(c.state, run.id, { type: "question", question: outcome });
             setStatus(c.state, run, "waiting");
             if (outcome.apps && !outcome.action) {
               await c.schedule.after(10000, "checkApps", run.botId, run.id, outcome.id, Date.now() + 900000);
             }
+            return;
+          }
+          const uncertain = c.state.browsing?.[run.id]?.uncertain;
+          // Publish the replay before SSE closes on terminal status.
+          if (service) await finishBrowser(c.state,run,ownerId,service);
+          if (run.status !== "running") return;
+          if (uncertain) {
+            emit(c.state,run.id,{type:"error",message:"Browser result uncertain. Check the site before trying again."});
+            setStatus(c.state,run,"interrupted");
             return;
           }
           if(outcome!=="completed")emit(c.state, run.id, {type:"error",message:meter.blocked ? limitMessage : outcome==="interrupted"?"Run interrupted during durable provider recovery":"Model turn did not complete"});
@@ -384,6 +428,7 @@ export const owner = actor({
       } finally {
         // An immediate answer resumes the same run. Keep its usage buffer until settlement finishes.
         try {
+          if (terminal(run.status) && c.state.browsing?.[run.id]) await finishBrowser(c.state,run,c.key[0],configuredBrowser());
           if (terminal(run.status)) c.log.info({msg:"Run ended",runId:run.id,status:run.status});
           await c.saveState({ immediate: true });
           await armPush(c);

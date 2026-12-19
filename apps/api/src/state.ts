@@ -1,3 +1,4 @@
+import type { BrowserFlow } from "./browser.js";
 import { newPushState, queuePush, type PushState } from "./push.js";
 import { randomUUID } from "node:crypto";
 import { messageParts, type ReplyTarget, type ReplyQuote } from "@bindu/contracts";
@@ -17,6 +18,7 @@ export type OwnerState = {
   runs: Run[];
   events: RunEvent[];
   approvals: Approval[];
+  browsing?: Record<string, BrowserFlow>;
   /** IDs whose decision must be resolved by the Gmail broker. */
   gmailApprovalIds?: Record<string, true>;
   schedules: Schedule[];

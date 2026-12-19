@@ -18,13 +18,15 @@ const sleep = () => ({kind: "sleep" as const, signals: [userAnswer.key("reply")]
 const failure = (cause: unknown) => ({...text(cause instanceof ProviderError ? cause.message : "App unavailable or invalid input."), isError: true});
 
 /** Give Pi a bounded discovery surface. Only Bindu can choose credentials and signal a paused tool. */
-export function appTools(service: ConnectionService, owner: string, runId: string, cancelled: () => boolean) {
+export function appTools(service: ConnectionService, owner: string, runId: string, cancelled: () => boolean, allowed: () => boolean) {
   const catalog = service.catalog!;
+  const blocked = () => ({...text("Managed apps are disabled during browser work."), isError: true});
   return defineExtension({name: "bindu-apps", tools: [
     defineTool({
       name: "find_apps", description: "Find managed apps by name, or list all app slugs. Use to resolve unfamiliar names.",
       parameters: obj({search: opt(str())}), replay: "safe",
       async execute({search}) {
+        if (!allowed()) return blocked();
         try {
           return text((await catalog.apps()).filter(app => !search || (app.name + " " + app.slug).toLowerCase().includes(search.toLowerCase()))
             .map(app => [app.name, app.slug]));
@@ -35,6 +37,7 @@ export function appTools(service: ConnectionService, owner: string, runId: strin
       name: "connect_apps", description: "Connect one or more apps in chat and wait for authorization. Use for explicit requests and missing connections. Include all required apps together.",
       parameters: obj({apps: arr(str(), {minItems: 1, maxItems: 10})}), replay: "safe",
       async execute({apps}, api, ctx) {
+        if (!allowed()) return blocked();
         try {
           const answer = await api.readSignal(userAnswer, "reply", ctx);
           if (answer?.kind === "value" && answer.value.choices[0] === "Skip") return text("User declined. Do not retry.");
@@ -52,6 +55,7 @@ export function appTools(service: ConnectionService, owner: string, runId: strin
       name: "app_search", description: "Ask Composio Tool Router how to accomplish a task in a connected app. Describe the intended outcome in search. For a missing input schema, pass the exact tool slug as tool.",
       parameters: obj({app: str(), search: opt(str({maxLength: 1500})), tool: opt(str())}), replay: "safe",
       async execute({app, search, tool}) {
+        if (!allowed()) return blocked();
         try {
           const {slug} = await catalog.app(app);
           if (!tool) return text(await service.search(owner, runId, slug, search?.trim() || "Common actions in " + app));
@@ -65,6 +69,7 @@ export function appTools(service: ConnectionService, owner: string, runId: strin
       name: "app_execute", description: "Run a discovered app tool. Pass arguments as a JSON object encoded as a string. Missing connections and changes pause for the user. Never retry an uncertain change.",
       parameters: obj({tool: str(), arguments: str({maxLength: 16000})}), replay: "safe",
       async execute({tool, arguments: input}, api, ctx) {
+        if (!allowed()) return blocked();
         try {
           const answer = await api.readSignal(userAnswer, "reply", ctx);
           const choice = answer?.kind === "value" ? answer.value.choices[0] : undefined;
